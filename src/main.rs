@@ -57,11 +57,11 @@ fn main() {
             });
             expr = evaluate::evaluate_expression(expr).unwrap_or_else(|e| {
                 eprintln!("Failed to evaluate expression: {e}");
-                std::process::exit(65);
+                std::process::exit(70);
             });
             print_evaluate_results(expr).unwrap_or_else(|e| {
                 eprintln!("Failed to print evaluation result: {e}");
-                std::process::exit(65);
+                std::process::exit(70);
             });
         }
         _ => {
