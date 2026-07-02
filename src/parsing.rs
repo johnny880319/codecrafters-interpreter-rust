@@ -1,8 +1,9 @@
 use crate::scanning::{Token, TokenType};
 use anyhow::Result;
 
+#[derive(PartialEq)]
 pub enum Expr {
-    Number(String),
+    Number(f64),
     String(String),
     Bool(bool),
     Nil,
@@ -124,7 +125,10 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr> {
                 .literal
                 .as_ref()
                 .ok_or_else(|| anyhow::anyhow!("Expected literal for number token"))?;
-            Ok(Expr::Number(value.clone()))
+            let value = value
+                .parse::<f64>()
+                .map_err(|_| anyhow::anyhow!("Invalid number: {value}"))?;
+            Ok(Expr::Number(value))
         }
         TokenType::String => {
             let value = tokens[0]

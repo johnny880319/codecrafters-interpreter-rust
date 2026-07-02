@@ -1,3 +1,4 @@
+mod evaluate;
 mod parsing;
 mod scanning;
 
@@ -44,6 +45,21 @@ fn main() {
             });
             print_parse_results(expr);
         }
+        "evaluate" => {
+            let (tokens, _) = scanning::scan_tokens(&file_contents).unwrap_or_else(|_| {
+                eprintln!("Failed to scan tokens from file {filename}");
+                (Vec::new(), Vec::new())
+            });
+            let mut expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
+                eprintln!("Failed to build AST: {e}");
+                std::process::exit(65);
+            });
+            expr = evaluate::evaluate_expression(expr).unwrap_or_else(|e| {
+                eprintln!("Failed to evaluate expression: {e}");
+                std::process::exit(65);
+            });
+            print_parse_results(expr);
+        }
         _ => {
             eprintln!("Unknown command: {command}");
         }
@@ -66,7 +82,10 @@ fn print_scan_results(tokens: &[Token], errors: &[ScanError]) {
 
 fn print_parse_results(expr: Expr) {
     match expr {
-        Expr::Number(value) | Expr::String(value) => {
+        Expr::Number(value) => {
+            print!("{}", format_number(value));
+        }
+        Expr::String(value) => {
             print!("{value}");
         }
         Expr::Bool(value) => {
@@ -96,5 +115,13 @@ fn print_parse_results(expr: Expr) {
             print_parse_results(*right);
             print!(")");
         }
+    }
+}
+
+fn format_number(value: f64) -> String {
+    if value.fract() == 0.0 {
+        format!("{value:.1}")
+    } else {
+        format!("{value}")
     }
 }
