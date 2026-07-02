@@ -24,6 +24,7 @@ pub fn evaluate_expression(expr: Expr) -> Result<Expr> {
             let evaluated_right = evaluate_expression(*right)?;
             match (operator.as_str(), evaluated_left, evaluated_right) {
                 ("+", Expr::Number(l), Expr::Number(r)) => Ok(Expr::Number(l + r)),
+                ("+", Expr::String(l), Expr::String(r)) => Ok(Expr::String(l + &r)),
                 ("-", Expr::Number(l), Expr::Number(r)) => Ok(Expr::Number(l - r)),
                 ("*", Expr::Number(l), Expr::Number(r)) => Ok(Expr::Number(l * r)),
                 ("/", Expr::Number(l), Expr::Number(r)) => Ok(Expr::Number(l / r)),
