@@ -58,7 +58,7 @@ fn main() {
                 eprintln!("Failed to evaluate expression: {e}");
                 std::process::exit(65);
             });
-            print_parse_results(expr);
+            print_evaluate_results(expr);
         }
         _ => {
             eprintln!("Unknown command: {command}");
@@ -123,5 +123,43 @@ fn format_number(value: f64) -> String {
         format!("{value:.1}")
     } else {
         format!("{value}")
+    }
+}
+
+fn print_evaluate_results(expr: Expr) {
+    match expr {
+        Expr::Number(value) => {
+            print!("{value}");
+        }
+        Expr::String(value) => {
+            print!("{value}");
+        }
+        Expr::Bool(value) => {
+            print!("{value}");
+        }
+        Expr::Nil => {
+            print!("nil");
+        }
+        Expr::Group(expr) => {
+            print!("(group ");
+            print_parse_results(*expr);
+            print!(")");
+        }
+        Expr::Unary { operator, right } => {
+            print!("({operator} ");
+            print_parse_results(*right);
+            print!(")");
+        }
+        Expr::Binary {
+            operator,
+            left,
+            right,
+        } => {
+            print!("({operator} ");
+            print_parse_results(*left);
+            print!(" ");
+            print_parse_results(*right);
+            print!(")");
+        }
     }
 }
