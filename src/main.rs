@@ -4,6 +4,7 @@ mod scanning;
 
 use crate::parsing::Expr;
 use crate::scanning::{ScanError, Token};
+use anyhow::Result;
 use std::env;
 use std::fs;
 
@@ -58,7 +59,10 @@ fn main() {
                 eprintln!("Failed to evaluate expression: {e}");
                 std::process::exit(65);
             });
-            print_evaluate_results(expr);
+            print_evaluate_results(expr).unwrap_or_else(|e| {
+                eprintln!("Failed to print evaluation result: {e}");
+                std::process::exit(65);
+            });
         }
         _ => {
             eprintln!("Unknown command: {command}");
@@ -126,7 +130,7 @@ fn format_number(value: f64) -> String {
     }
 }
 
-fn print_evaluate_results(expr: Expr) {
+fn print_evaluate_results(expr: Expr) -> Result<()> {
     match expr {
         Expr::Number(value) => {
             print!("{value}");
@@ -140,26 +144,11 @@ fn print_evaluate_results(expr: Expr) {
         Expr::Nil => {
             print!("nil");
         }
-        Expr::Group(expr) => {
-            print!("(group ");
-            print_parse_results(*expr);
-            print!(")");
-        }
-        Expr::Unary { operator, right } => {
-            print!("({operator} ");
-            print_parse_results(*right);
-            print!(")");
-        }
-        Expr::Binary {
-            operator,
-            left,
-            right,
-        } => {
-            print!("({operator} ");
-            print_parse_results(*left);
-            print!(" ");
-            print_parse_results(*right);
-            print!(")");
+        _ => {
+            return Err(anyhow::anyhow!(
+                "Unsupported expression type for evaluation result"
+            ));
         }
     }
+    Ok(())
 }

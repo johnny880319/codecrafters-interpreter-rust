@@ -10,6 +10,8 @@ pub fn evaluate_expression(expr: Expr) -> Result<Expr> {
             match (operator.as_str(), evaluated_right) {
                 ("-", Expr::Number(value)) => Ok(Expr::Number(-value)),
                 ("!", Expr::Bool(value)) => Ok(Expr::Bool(!value)),
+                ("!", Expr::Nil) => Ok(Expr::Bool(true)),
+                ("!", _) => Ok(Expr::Bool(false)),
                 _ => Err(anyhow::anyhow!("Unsupported unary operation")),
             }
         }
