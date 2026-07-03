@@ -65,16 +65,16 @@ fn format_number(value: f64) -> String {
 pub fn print_evaluate_results(eval_value: EvalValue) {
     match eval_value {
         EvalValue::Number(value) => {
-            print!("{value}");
+            println!("{value}");
         }
         EvalValue::String(value) => {
-            print!("{value}");
+            println!("{value}");
         }
         EvalValue::Bool(value) => {
-            print!("{value}");
+            println!("{value}");
         }
         EvalValue::Nil => {
-            print!("nil");
+            println!("nil");
         }
     }
 }
