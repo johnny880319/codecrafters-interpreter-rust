@@ -2,9 +2,9 @@ mod evaluate;
 mod parsing;
 mod scanning;
 
+use crate::evaluate::EvalValue;
 use crate::parsing::Expr;
 use crate::scanning::{ScanError, Token};
-use anyhow::Result;
 use std::env;
 use std::fs;
 
@@ -18,15 +18,15 @@ fn main() {
     let command = &args[1];
     let filename = &args[2];
 
-    let file_contents = fs::read_to_string(filename).unwrap_or_else(|_| {
-        eprintln!("Failed to read file {filename}");
+    let file_contents = fs::read_to_string(filename).unwrap_or_else(|e| {
+        eprintln!("Failed to read file: {e}");
         String::new()
     });
 
     match command.as_str() {
         "tokenize" => {
-            let (tokens, errors) = scanning::scan_tokens(&file_contents).unwrap_or_else(|_| {
-                eprintln!("Failed to scan tokens from file {filename}");
+            let (tokens, errors) = scanning::scan_tokens(&file_contents).unwrap_or_else(|e| {
+                eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
 
@@ -36,8 +36,8 @@ fn main() {
             }
         }
         "parse" => {
-            let (tokens, _) = scanning::scan_tokens(&file_contents).unwrap_or_else(|_| {
-                eprintln!("Failed to scan tokens from file {filename}");
+            let (tokens, _) = scanning::scan_tokens(&file_contents).unwrap_or_else(|e| {
+                eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
             let expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
@@ -47,22 +47,19 @@ fn main() {
             print_parse_results(expr);
         }
         "evaluate" => {
-            let (tokens, _) = scanning::scan_tokens(&file_contents).unwrap_or_else(|_| {
-                eprintln!("Failed to scan tokens from file {filename}");
+            let (tokens, _) = scanning::scan_tokens(&file_contents).unwrap_or_else(|e| {
+                eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
-            let mut expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
+            let expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
                 eprintln!("Failed to build AST: {e}");
                 std::process::exit(65);
             });
-            expr = evaluate::evaluate_expression(expr).unwrap_or_else(|e| {
+            let eval_value = evaluate::evaluate_expression(expr).unwrap_or_else(|e| {
                 eprintln!("Failed to evaluate expression: {e}");
                 std::process::exit(70);
             });
-            print_evaluate_results(expr).unwrap_or_else(|e| {
-                eprintln!("Failed to print evaluation result: {e}");
-                std::process::exit(70);
-            });
+            print_evaluate_results(eval_value);
         }
         _ => {
             eprintln!("Unknown command: {command}");
@@ -130,25 +127,19 @@ fn format_number(value: f64) -> String {
     }
 }
 
-fn print_evaluate_results(expr: Expr) -> Result<()> {
-    match expr {
-        Expr::Number(value) => {
+fn print_evaluate_results(eval_value: EvalValue) {
+    match eval_value {
+        EvalValue::Number(value) => {
             print!("{value}");
         }
-        Expr::String(value) => {
+        EvalValue::String(value) => {
             print!("{value}");
         }
-        Expr::Bool(value) => {
+        EvalValue::Bool(value) => {
             print!("{value}");
         }
-        Expr::Nil => {
+        EvalValue::Nil => {
             print!("nil");
         }
-        _ => {
-            return Err(anyhow::anyhow!(
-                "Unsupported expression type for evaluation result"
-            ));
-        }
     }
-    Ok(())
 }

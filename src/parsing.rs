@@ -1,7 +1,6 @@
 use crate::scanning::{Token, TokenType};
 use anyhow::Result;
 
-#[derive(PartialEq)]
 pub enum Expr {
     Number(f64),
     String(String),
