@@ -1,10 +1,9 @@
 mod evaluate;
 mod parsing;
+mod printing;
+mod running;
 mod scanning;
 
-use crate::evaluate::EvalValue;
-use crate::parsing::Expr;
-use crate::scanning::{ScanError, Token};
 use std::env;
 use std::fs;
 
@@ -30,7 +29,7 @@ fn main() {
                 (Vec::new(), Vec::new())
             });
 
-            print_scan_results(&tokens, &errors);
+            printing::print_scan_results(&tokens, &errors);
             if !errors.is_empty() {
                 std::process::exit(65);
             }
@@ -44,7 +43,7 @@ fn main() {
                 eprintln!("Failed to build AST: {e}");
                 std::process::exit(65);
             });
-            print_parse_results(expr);
+            printing::print_parse_results(expr);
         }
         "evaluate" => {
             let (tokens, _) = scanning::scan_tokens(&file_contents).unwrap_or_else(|e| {
@@ -59,87 +58,20 @@ fn main() {
                 eprintln!("Failed to evaluate expression: {e}");
                 std::process::exit(70);
             });
-            print_evaluate_results(eval_value);
+            printing::print_evaluate_results(eval_value);
+        }
+        "run" => {
+            let (tokens, _) = scanning::scan_tokens(&file_contents).unwrap_or_else(|e| {
+                eprintln!("Failed to scan tokens: {e}");
+                (Vec::new(), Vec::new())
+            });
+            running::run(&tokens).unwrap_or_else(|e| {
+                eprintln!("Failed to run program: {e}");
+                std::process::exit(65);
+            });
         }
         _ => {
             eprintln!("Unknown command: {command}");
-        }
-    }
-}
-
-fn print_scan_results(tokens: &[Token], errors: &[ScanError]) {
-    for token in tokens {
-        println!(
-            "{} {} {}",
-            token.kind.as_str(),
-            token.lexeme,
-            token.literal.as_deref().unwrap_or("null")
-        );
-    }
-    for error in errors {
-        eprintln!("[line {}] Error: {}", error.line, error.message);
-    }
-}
-
-fn print_parse_results(expr: Expr) {
-    match expr {
-        Expr::Number(value) => {
-            print!("{}", format_number(value));
-        }
-        Expr::String(value) => {
-            print!("{value}");
-        }
-        Expr::Bool(value) => {
-            print!("{value}");
-        }
-        Expr::Nil => {
-            print!("nil");
-        }
-        Expr::Group(expr) => {
-            print!("(group ");
-            print_parse_results(*expr);
-            print!(")");
-        }
-        Expr::Unary { operator, right } => {
-            print!("({operator} ");
-            print_parse_results(*right);
-            print!(")");
-        }
-        Expr::Binary {
-            operator,
-            left,
-            right,
-        } => {
-            print!("({operator} ");
-            print_parse_results(*left);
-            print!(" ");
-            print_parse_results(*right);
-            print!(")");
-        }
-    }
-}
-
-fn format_number(value: f64) -> String {
-    if value.fract() == 0.0 {
-        format!("{value:.1}")
-    } else {
-        format!("{value}")
-    }
-}
-
-fn print_evaluate_results(eval_value: EvalValue) {
-    match eval_value {
-        EvalValue::Number(value) => {
-            print!("{value}");
-        }
-        EvalValue::String(value) => {
-            print!("{value}");
-        }
-        EvalValue::Bool(value) => {
-            print!("{value}");
-        }
-        EvalValue::Nil => {
-            print!("nil");
         }
     }
 }
