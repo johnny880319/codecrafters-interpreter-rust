@@ -1,3 +1,4 @@
+mod error;
 mod evaluate;
 mod parsing;
 mod printing;
@@ -6,6 +7,9 @@ mod scanning;
 
 use std::env;
 use std::fs;
+
+use crate::evaluate::EvalValue;
+use crate::parsing::Expr;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -40,8 +44,8 @@ fn main() {
                 (Vec::new(), Vec::new())
             });
             let expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
-                eprintln!("Failed to build AST: {e}");
-                std::process::exit(65);
+                error::handle_error(e);
+                Expr::Nil
             });
             printing::print_parse_results(expr);
         }
@@ -51,12 +55,13 @@ fn main() {
                 (Vec::new(), Vec::new())
             });
             let expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
-                eprintln!("Failed to build AST: {e}");
-                std::process::exit(65);
+                error::handle_error(e);
+                Expr::Nil
             });
+
             let eval_value = evaluate::evaluate_expression(expr).unwrap_or_else(|e| {
-                eprintln!("Failed to evaluate expression: {e}");
-                std::process::exit(70);
+                error::handle_error(e);
+                EvalValue::Nil
             });
             printing::print_evaluate_results(eval_value);
         }
@@ -66,8 +71,7 @@ fn main() {
                 (Vec::new(), Vec::new())
             });
             running::run(&tokens).unwrap_or_else(|e| {
-                eprintln!("Failed to run program: {e}");
-                std::process::exit(65);
+                error::handle_error(e);
             });
         }
         _ => {

@@ -1,3 +1,4 @@
+use crate::error::LoxError;
 use crate::parsing::Expr;
 use anyhow::Result;
 
@@ -9,7 +10,7 @@ pub enum EvalValue {
     Nil,
 }
 
-pub fn evaluate_expression(expr: Expr) -> Result<EvalValue> {
+pub fn evaluate_expression(expr: Expr) -> Result<EvalValue, LoxError> {
     match expr {
         Expr::Number(value) => Ok(EvalValue::Number(value)),
         Expr::String(value) => Ok(EvalValue::String(value)),
@@ -23,7 +24,9 @@ pub fn evaluate_expression(expr: Expr) -> Result<EvalValue> {
                 ("!", EvalValue::Bool(value)) => Ok(EvalValue::Bool(!value)),
                 ("!", EvalValue::Nil) => Ok(EvalValue::Bool(true)),
                 ("!", _) => Ok(EvalValue::Bool(false)),
-                _ => Err(anyhow::anyhow!("Unsupported unary operation")),
+                _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
+                    "Unsupported unary operation".to_string()
+                ))),
             }
         }
         Expr::Binary {
@@ -45,7 +48,9 @@ pub fn evaluate_expression(expr: Expr) -> Result<EvalValue> {
                 (">=", EvalValue::Number(l), EvalValue::Number(r)) => Ok(EvalValue::Bool(l >= r)),
                 ("==", l, r) => Ok(EvalValue::Bool(l == r)),
                 ("!=", l, r) => Ok(EvalValue::Bool(l != r)),
-                _ => Err(anyhow::anyhow!("Unsupported binary operation")),
+                _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
+                    "Unsupported binary operation".to_string()
+                ))),
             }
         }
     }

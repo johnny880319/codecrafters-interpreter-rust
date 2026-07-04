@@ -1,3 +1,4 @@
+use crate::error::LoxError;
 use crate::scanning::{Token, TokenType};
 use anyhow::Result;
 
@@ -18,9 +19,9 @@ pub enum Expr {
     },
 }
 
-pub fn parse_expression(tokens: &[Token]) -> Result<Expr> {
+pub fn parse_expression(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
-        return Err(anyhow::anyhow!("No tokens to parse"));
+        return Err(LoxError::ParseError(anyhow::anyhow!("No tokens to parse")));
     }
     if tokens[tokens.len() - 1].kind == TokenType::Eof {
         return parse_equality(&tokens[..tokens.len() - 1]);
@@ -28,7 +29,7 @@ pub fn parse_expression(tokens: &[Token]) -> Result<Expr> {
     parse_equality(tokens)
 }
 
-fn parse_equality(tokens: &[Token]) -> Result<Expr> {
+fn parse_equality(tokens: &[Token]) -> Result<Expr, LoxError> {
     if let Some(mid) =
         find_rightmost_operator(tokens, &[TokenType::EqualEqual, TokenType::BangEqual])
     {
@@ -43,7 +44,7 @@ fn parse_equality(tokens: &[Token]) -> Result<Expr> {
     parse_comparison(tokens)
 }
 
-fn parse_comparison(tokens: &[Token]) -> Result<Expr> {
+fn parse_comparison(tokens: &[Token]) -> Result<Expr, LoxError> {
     if let Some(mid) = find_rightmost_operator(
         tokens,
         &[
@@ -64,7 +65,7 @@ fn parse_comparison(tokens: &[Token]) -> Result<Expr> {
     parse_term(tokens)
 }
 
-fn parse_term(tokens: &[Token]) -> Result<Expr> {
+fn parse_term(tokens: &[Token]) -> Result<Expr, LoxError> {
     if let Some(mid) = find_rightmost_operator(tokens, &[TokenType::Plus, TokenType::Minus]) {
         let left = parse_term(&tokens[0..mid])?;
         let right = parse_factor(&tokens[mid + 1..])?;
@@ -77,7 +78,7 @@ fn parse_term(tokens: &[Token]) -> Result<Expr> {
     parse_factor(tokens)
 }
 
-fn parse_factor(tokens: &[Token]) -> Result<Expr> {
+fn parse_factor(tokens: &[Token]) -> Result<Expr, LoxError> {
     if let Some(mid) = find_rightmost_operator(tokens, &[TokenType::Star, TokenType::Slash]) {
         let left = parse_factor(&tokens[0..mid])?;
         let right = parse_unary(&tokens[mid + 1..])?;
@@ -90,9 +91,9 @@ fn parse_factor(tokens: &[Token]) -> Result<Expr> {
     parse_unary(tokens)
 }
 
-fn parse_unary(tokens: &[Token]) -> Result<Expr> {
+fn parse_unary(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
-        return Err(anyhow::anyhow!("No tokens to parse"));
+        return Err(LoxError::ParseError(anyhow::anyhow!("No tokens to parse")));
     }
 
     match tokens[0].kind {
@@ -107,9 +108,9 @@ fn parse_unary(tokens: &[Token]) -> Result<Expr> {
     }
 }
 
-fn parse_primary(tokens: &[Token]) -> Result<Expr> {
+fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
-        return Err(anyhow::anyhow!("No tokens to parse"));
+        return Err(LoxError::ParseError(anyhow::anyhow!("No tokens to parse")));
     }
 
     let n = tokens.len();
@@ -118,28 +119,32 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr> {
         TokenType::LeftParen if tokens[n - 1].kind == TokenType::RightParen => {
             Ok(Expr::Group(Box::new(parse_expression(&tokens[1..n - 1])?)))
         }
-        _ if n != 1 => Err(anyhow::anyhow!("Unexpected primary tokens: {:?}", tokens)),
+        _ if n != 1 => Err(LoxError::ParseError(anyhow::anyhow!(
+            "Unexpected primary tokens: {:?}",
+            tokens
+        ))),
         TokenType::Number => {
-            let value = tokens[0]
-                .literal
-                .as_ref()
-                .ok_or_else(|| anyhow::anyhow!("Expected literal for number token"))?;
+            let value = tokens[0].literal.as_ref().ok_or_else(|| {
+                LoxError::ParseError(anyhow::anyhow!("Expected literal for number token"))
+            })?;
             let value = value
                 .parse::<f64>()
-                .map_err(|_| anyhow::anyhow!("Invalid number: {value}"))?;
+                .map_err(|_| LoxError::ParseError(anyhow::anyhow!("Invalid number: {value}")))?;
             Ok(Expr::Number(value))
         }
         TokenType::String => {
-            let value = tokens[0]
-                .literal
-                .as_ref()
-                .ok_or_else(|| anyhow::anyhow!("Expected literal for string token"))?;
+            let value = tokens[0].literal.as_ref().ok_or_else(|| {
+                LoxError::ParseError(anyhow::anyhow!("Expected literal for string token"))
+            })?;
             Ok(Expr::String(value.clone()))
         }
         TokenType::True => Ok(Expr::Bool(true)),
         TokenType::False => Ok(Expr::Bool(false)),
         TokenType::Nil => Ok(Expr::Nil),
-        _ => Err(anyhow::anyhow!("Unexpected primary tokens: {:?}", tokens)),
+        _ => Err(LoxError::ParseError(anyhow::anyhow!(
+            "Unexpected primary tokens: {:?}",
+            tokens
+        ))),
     }
 }
 
