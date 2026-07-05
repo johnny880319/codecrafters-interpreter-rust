@@ -70,7 +70,7 @@ fn main() {
                 eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
-            running::run(&tokens).unwrap_or_else(|e| {
+            running::run_program(&tokens).unwrap_or_else(|e| {
                 error::handle_error(e);
             });
         }

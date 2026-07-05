@@ -4,7 +4,7 @@
 |---|---|---|
 | **program** | &rarr; | **declaration*** **EOF** |
 | **declaration** | &rarr; | **varDecl** \| **statement** |
-| **varDecl** | &rarr; | `"var"` **IDENTIFIER** ( `"="` **expression** )? ";" |
+| **varDecl** | &rarr; | `"var"` **IDENTIFIER** ( `"="` **expression** )? `";"` |
 | **statement** | &rarr; | **exprStmt** \| **printStmt** \| **block** |
 | **exprStmt** | &rarr; | **expression** `";"` |
 | **printStmt** | &rarr; | `"print"` **expression** `";"` |
