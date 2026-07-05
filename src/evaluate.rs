@@ -1,8 +1,9 @@
+use crate::environment::Environment;
 use crate::error::LoxError;
 use crate::parsing::Expr;
 use anyhow::Result;
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone)]
 pub enum EvalValue {
     Number(f64),
     String(String),
@@ -10,15 +11,24 @@ pub enum EvalValue {
     Nil,
 }
 
-pub fn evaluate_expression(expr: Expr) -> Result<EvalValue, LoxError> {
+pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValue, LoxError> {
     match expr {
         Expr::Number(value) => Ok(EvalValue::Number(value)),
         Expr::String(value) => Ok(EvalValue::String(value)),
         Expr::Bool(value) => Ok(EvalValue::Bool(value)),
         Expr::Nil => Ok(EvalValue::Nil),
-        Expr::Group(inner) => evaluate_expression(*inner),
+        Expr::Identifier(value) => env.variables.get(&value).map_or_else(
+            || {
+                Err(LoxError::RuntimeError(anyhow::anyhow!(format!(
+                    "Undefined variable '{}'",
+                    value
+                ))))
+            },
+            |val| Ok(val.clone()),
+        ),
+        Expr::Group(inner) => evaluate_expression(*inner, env),
         Expr::Unary { operator, right } => {
-            let evaluated_right = evaluate_expression(*right)?;
+            let evaluated_right = evaluate_expression(*right, env)?;
             match (operator.as_str(), evaluated_right) {
                 ("-", EvalValue::Number(value)) => Ok(EvalValue::Number(-value)),
                 ("!", EvalValue::Bool(value)) => Ok(EvalValue::Bool(!value)),
@@ -34,8 +44,8 @@ pub fn evaluate_expression(expr: Expr) -> Result<EvalValue, LoxError> {
             left,
             right,
         } => {
-            let evaluated_left = evaluate_expression(*left)?;
-            let evaluated_right = evaluate_expression(*right)?;
+            let evaluated_left = evaluate_expression(*left, env)?;
+            let evaluated_right = evaluate_expression(*right, env)?;
             match (operator.as_str(), evaluated_left, evaluated_right) {
                 ("+", EvalValue::Number(l), EvalValue::Number(r)) => Ok(EvalValue::Number(l + r)),
                 ("+", EvalValue::String(l), EvalValue::String(r)) => Ok(EvalValue::String(l + &r)),

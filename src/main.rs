@@ -1,3 +1,4 @@
+mod environment;
 mod error;
 mod evaluate;
 mod parsing;
@@ -8,6 +9,7 @@ mod scanning;
 use std::env;
 use std::fs;
 
+use crate::environment::Environment;
 use crate::evaluate::EvalValue;
 use crate::parsing::Expr;
 
@@ -59,10 +61,11 @@ fn main() {
                 Expr::Nil
             });
 
-            let eval_value = evaluate::evaluate_expression(expr).unwrap_or_else(|e| {
-                error::handle_error(e);
-                EvalValue::Nil
-            });
+            let eval_value = evaluate::evaluate_expression(expr, &mut Environment::new())
+                .unwrap_or_else(|e| {
+                    error::handle_error(e);
+                    EvalValue::Nil
+                });
             printing::print_evaluate_results(eval_value);
         }
         "run" => {
@@ -70,7 +73,7 @@ fn main() {
                 eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
-            running::run_program(&tokens).unwrap_or_else(|e| {
+            running::run_program(&tokens, &mut Environment::new()).unwrap_or_else(|e| {
                 error::handle_error(e);
             });
         }

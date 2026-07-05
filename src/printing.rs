@@ -24,6 +24,9 @@ pub fn print_parse_results(expr: Expr) {
         Expr::String(value) => {
             print!("{value}");
         }
+        Expr::Identifier(name) => {
+            print!("{name}");
+        }
         Expr::Bool(value) => {
             print!("{value}");
         }

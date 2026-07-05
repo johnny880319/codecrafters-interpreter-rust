@@ -5,6 +5,7 @@ use anyhow::Result;
 pub enum Expr {
     Number(f64),
     String(String),
+    Identifier(String),
     Bool(bool),
     Nil,
     Group(Box<Self>),
@@ -104,6 +105,10 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
                 LoxError::ParseError(anyhow::anyhow!("Expected literal for string token"))
             })?;
             Ok(Expr::String(value.clone()))
+        }
+        TokenType::Identifier => {
+            let name = tokens[0].lexeme.clone();
+            Ok(Expr::Identifier(name))
         }
         TokenType::True => Ok(Expr::Bool(true)),
         TokenType::False => Ok(Expr::Bool(false)),
