@@ -17,15 +17,7 @@ pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValu
         Expr::String(value) => Ok(EvalValue::String(value)),
         Expr::Bool(value) => Ok(EvalValue::Bool(value)),
         Expr::Nil => Ok(EvalValue::Nil),
-        Expr::Identifier(value) => env.variables.get(&value).map_or_else(
-            || {
-                Err(LoxError::RuntimeError(anyhow::anyhow!(format!(
-                    "Undefined variable '{}'",
-                    value
-                ))))
-            },
-            |val| Ok(val.clone()),
-        ),
+        Expr::Identifier(value) => env.get(&value),
         Expr::Group(inner) => evaluate_expression(*inner, env),
         Expr::Unary { operator, right } => {
             let evaluated_right = evaluate_expression(*right, env)?;
@@ -46,10 +38,8 @@ pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValu
         } => {
             let evaluated_right = evaluate_expression(*right, env)?;
             if operator == "=" {
-                if let Expr::Identifier(identifier) = *left
-                    && env.variables.contains_key(&identifier)
-                {
-                    env.variables.insert(identifier, evaluated_right.clone());
+                if let Expr::Identifier(identifier) = *left {
+                    env.assign(&identifier, evaluated_right.clone())?;
                     return Ok(evaluated_right);
                 }
                 return Err(LoxError::RuntimeError(anyhow::anyhow!(
