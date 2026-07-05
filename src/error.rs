@@ -1,13 +1,13 @@
 use anyhow::Error;
 
 pub enum LoxError {
-    ParseError(Error),
+    CompileError(Error),
     RuntimeError(Error),
 }
 
 pub fn handle_error(error: LoxError) {
     match error {
-        LoxError::ParseError(e) => {
+        LoxError::CompileError(e) => {
             eprintln!("Parse Error: {e}");
             std::process::exit(65);
         }

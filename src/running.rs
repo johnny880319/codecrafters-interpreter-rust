@@ -9,9 +9,24 @@ use crate::scanning::{Token, TokenType};
 use anyhow::Result;
 
 pub fn run_program(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError> {
+    let n = tokens.len();
+    if n == 0 || tokens[n - 1].kind != TokenType::Eof {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Program must end with an EOF token"
+        )));
+    }
+    run_declarations(&tokens[..n - 1], env)
+}
+
+fn run_declarations(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError> {
     let mut l = 0;
-    while l < tokens.len() && tokens[l].kind != TokenType::Eof {
-        let r = find_next_semicolon(tokens, l) + 1;
+    while l < tokens.len() {
+        let r = find_declaration_end(tokens, l);
+        if r > tokens.len() {
+            return Err(LoxError::CompileError(anyhow::anyhow!(
+                "Declaration does not end with a semicolon or right brace"
+            )));
+        }
         run_declaration(&tokens[l..r], env)?;
         l = r;
     }
@@ -43,8 +58,24 @@ fn run_var_decl(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError>
 fn run_statement(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError> {
     match tokens[0].kind {
         TokenType::Print => run_print_stmt(tokens, env)?,
+        TokenType::LeftBrace => run_block(tokens, env)?,
         _ => run_expr_stmt(tokens, env)?,
     }
+    Ok(())
+}
+
+fn run_block(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError> {
+    let n = tokens.len();
+    if n < 2
+        || tokens[0].kind != TokenType::LeftBrace
+        || tokens[n - 1].kind != TokenType::RightBrace
+    {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Block must start with '{{' and end with '}}'"
+        )));
+    }
+
+    run_declarations(&tokens[1..tokens.len() - 1], env)?;
     Ok(())
 }
 
@@ -63,10 +94,19 @@ fn run_expr_stmt(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError
     Ok(())
 }
 
-fn find_next_semicolon(tokens: &[Token], start: usize) -> usize {
+fn find_declaration_end(tokens: &[Token], start: usize) -> usize {
     let mut end = start;
-    while end < tokens.len() && tokens[end].kind != TokenType::Semicolon {
+    let mut brace_depth = 0;
+
+    while end < tokens.len() {
+        match tokens[end].kind {
+            TokenType::LeftBrace => brace_depth += 1,
+            TokenType::RightBrace if brace_depth == 1 => break,
+            TokenType::RightBrace => brace_depth -= 1,
+            TokenType::Semicolon if brace_depth == 0 => break,
+            _ => {}
+        }
         end += 1;
     }
-    end
+    end + 1
 }

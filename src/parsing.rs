@@ -22,7 +22,9 @@ pub enum Expr {
 
 pub fn parse_expression(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
-        return Err(LoxError::ParseError(anyhow::anyhow!("No tokens to parse")));
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "No tokens to parse"
+        )));
     }
     if tokens[tokens.len() - 1].kind == TokenType::Eof {
         return parse_assignment(&tokens[..tokens.len() - 1]);
@@ -33,7 +35,7 @@ pub fn parse_expression(tokens: &[Token]) -> Result<Expr, LoxError> {
 fn parse_assignment(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.len() > 2 && tokens[1].kind == TokenType::Equal {
         if tokens[0].kind != TokenType::Identifier {
-            return Err(LoxError::ParseError(anyhow::anyhow!(
+            return Err(LoxError::CompileError(anyhow::anyhow!(
                 "Invalid assignment target: {:?}",
                 tokens[0]
             )));
@@ -82,7 +84,9 @@ fn parse_factor(tokens: &[Token]) -> Result<Expr, LoxError> {
 
 fn parse_unary(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
-        return Err(LoxError::ParseError(anyhow::anyhow!("No tokens to parse")));
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "No tokens to parse"
+        )));
     }
 
     match tokens[0].kind {
@@ -99,7 +103,9 @@ fn parse_unary(tokens: &[Token]) -> Result<Expr, LoxError> {
 
 fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
-        return Err(LoxError::ParseError(anyhow::anyhow!("No tokens to parse")));
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "No tokens to parse"
+        )));
     }
 
     let n = tokens.len();
@@ -108,22 +114,22 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
         TokenType::LeftParen if tokens[n - 1].kind == TokenType::RightParen => {
             Ok(Expr::Group(Box::new(parse_expression(&tokens[1..n - 1])?)))
         }
-        _ if n != 1 => Err(LoxError::ParseError(anyhow::anyhow!(
+        _ if n != 1 => Err(LoxError::CompileError(anyhow::anyhow!(
             "Unexpected primary tokens: {:?}",
             tokens
         ))),
         TokenType::Number => {
             let value = tokens[0].literal.as_ref().ok_or_else(|| {
-                LoxError::ParseError(anyhow::anyhow!("Expected literal for number token"))
+                LoxError::CompileError(anyhow::anyhow!("Expected literal for number token"))
             })?;
             let value = value
                 .parse::<f64>()
-                .map_err(|_| LoxError::ParseError(anyhow::anyhow!("Invalid number: {value}")))?;
+                .map_err(|_| LoxError::CompileError(anyhow::anyhow!("Invalid number: {value}")))?;
             Ok(Expr::Number(value))
         }
         TokenType::String => {
             let value = tokens[0].literal.as_ref().ok_or_else(|| {
-                LoxError::ParseError(anyhow::anyhow!("Expected literal for string token"))
+                LoxError::CompileError(anyhow::anyhow!("Expected literal for string token"))
             })?;
             Ok(Expr::String(value.clone()))
         }
@@ -134,7 +140,7 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
         TokenType::True => Ok(Expr::Bool(true)),
         TokenType::False => Ok(Expr::Bool(false)),
         TokenType::Nil => Ok(Expr::Nil),
-        _ => Err(LoxError::ParseError(anyhow::anyhow!(
+        _ => Err(LoxError::CompileError(anyhow::anyhow!(
             "Unexpected primary tokens: {:?}",
             tokens
         ))),
