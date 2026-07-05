@@ -44,8 +44,20 @@ pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValu
             left,
             right,
         } => {
-            let evaluated_left = evaluate_expression(*left, env)?;
             let evaluated_right = evaluate_expression(*right, env)?;
+            if operator == "=" {
+                if let Expr::Identifier(identifier) = *left
+                    && env.variables.contains_key(&identifier)
+                {
+                    env.variables.insert(identifier, evaluated_right.clone());
+                    return Ok(evaluated_right);
+                }
+                return Err(LoxError::RuntimeError(anyhow::anyhow!(
+                    "Invalid assignment target".to_string()
+                )));
+            }
+
+            let evaluated_left = evaluate_expression(*left, env)?;
             match (operator.as_str(), evaluated_left, evaluated_right) {
                 ("+", EvalValue::Number(l), EvalValue::Number(r)) => Ok(EvalValue::Number(l + r)),
                 ("+", EvalValue::String(l), EvalValue::String(r)) => Ok(EvalValue::String(l + &r)),

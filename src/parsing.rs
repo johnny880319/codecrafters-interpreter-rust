@@ -25,9 +25,30 @@ pub fn parse_expression(tokens: &[Token]) -> Result<Expr, LoxError> {
         return Err(LoxError::ParseError(anyhow::anyhow!("No tokens to parse")));
     }
     if tokens[tokens.len() - 1].kind == TokenType::Eof {
-        return parse_equality(&tokens[..tokens.len() - 1]);
+        return parse_assignment(&tokens[..tokens.len() - 1]);
     }
-    parse_equality(tokens)
+    parse_assignment(tokens)
+}
+
+fn parse_assignment(tokens: &[Token]) -> Result<Expr, LoxError> {
+    if tokens.len() > 2 && tokens[1].kind == TokenType::Equal {
+        if tokens[0].kind != TokenType::Identifier {
+            return Err(LoxError::ParseError(anyhow::anyhow!(
+                "Invalid assignment target: {:?}",
+                tokens[0]
+            )));
+        }
+
+        let identifier = tokens[0].lexeme.clone();
+        let value_expr = parse_assignment(&tokens[2..])?;
+        Ok(Expr::Binary {
+            operator: "=".to_string(),
+            left: Box::new(Expr::Identifier(identifier)),
+            right: Box::new(value_expr),
+        })
+    } else {
+        parse_equality(tokens)
+    }
 }
 
 fn parse_equality(tokens: &[Token]) -> Result<Expr, LoxError> {

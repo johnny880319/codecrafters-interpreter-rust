@@ -17,7 +17,7 @@
 | | | |
 |---|---|---|
 | **expression** | &rarr; | **assignment** |
-| **assignment** | &rarr; | **IDENTIFIER** `"="` **expression** \| **equality** |
+| **assignment** | &rarr; | **IDENTIFIER** `"="` **assignment** \| **equality** |
 | **equality** | &rarr; | **comparison** ( ( `"!="` \| `"=="` ) **comparison** )* |
 | **comparison** | &rarr; | **term** ( ( `">"` \| `">="` \| `"<"` \| `"<="` ) **term** )* |
 | **term** | &rarr; | **factor** ( ( `"-"` \| `"+"` ) **factor** )* |
