@@ -27,7 +27,7 @@ pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValu
                 ("!", EvalValue::Nil) => Ok(EvalValue::Bool(true)),
                 ("!", _) => Ok(EvalValue::Bool(false)),
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
-                    "Unsupported unary operation".to_string()
+                    "Unsupported unary operation"
                 ))),
             }
         }
@@ -43,7 +43,7 @@ pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValu
                     return Ok(evaluated_right);
                 }
                 return Err(LoxError::RuntimeError(anyhow::anyhow!(
-                    "Invalid assignment target".to_string()
+                    "Invalid assignment target"
                 )));
             }
 
@@ -63,7 +63,7 @@ pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValu
                 ("==", l, r) => Ok(EvalValue::Bool(l == r)),
                 ("!=", l, r) => Ok(EvalValue::Bool(l != r)),
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
-                    "Unsupported binary operation".to_string()
+                    "Unsupported binary operation"
                 ))),
             }
         }
