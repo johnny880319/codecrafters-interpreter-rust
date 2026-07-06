@@ -36,9 +36,9 @@ pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValu
             left,
             right,
         } => {
-            let evaluated_right = evaluate_expression(*right, env)?;
             if operator == "=" {
                 if let Expr::Identifier(identifier) = *left {
+                    let evaluated_right = evaluate_expression(*right, env)?;
                     env.assign(&identifier, evaluated_right.clone())?;
                     return Ok(evaluated_right);
                 }
@@ -47,7 +47,9 @@ pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValu
                 )));
             }
 
+            // must ensure that evaluate left expression before right expression, to avoid side effects
             let evaluated_left = evaluate_expression(*left, env)?;
+            let evaluated_right = evaluate_expression(*right, env)?;
             match (operator.as_str(), evaluated_left, evaluated_right) {
                 ("+", EvalValue::Number(l), EvalValue::Number(r)) => Ok(EvalValue::Number(l + r)),
                 ("+", EvalValue::String(l), EvalValue::String(r)) => Ok(EvalValue::String(l + &r)),

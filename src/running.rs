@@ -7,7 +7,6 @@ use crate::printing;
 use crate::scanning::{Token, TokenType};
 
 use anyhow::Result;
-use std::collections::HashMap;
 
 pub fn run_program(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError> {
     let n = tokens.len();
@@ -76,10 +75,11 @@ fn run_block(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError> {
         )));
     }
 
-    env.scopes.push(HashMap::new());
-    run_declarations(&tokens[1..tokens.len() - 1], env)?;
-    env.scopes.pop();
-    Ok(())
+    // must pop the scope after running the block, even if an error occurs
+    env.push_scope();
+    let err = run_declarations(&tokens[1..tokens.len() - 1], env);
+    env.pop_scope();
+    err
 }
 
 fn run_print_stmt(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError> {

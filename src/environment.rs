@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
 pub struct Environment {
-    pub scopes: Vec<HashMap<String, EvalValue>>,
+    scopes: Vec<HashMap<String, EvalValue>>,
 }
 
 impl Environment {
@@ -15,16 +15,24 @@ impl Environment {
         }
     }
 
+    pub fn push_scope(&mut self) {
+        self.scopes.push(HashMap::new());
+    }
+
+    pub fn pop_scope(&mut self) {
+        self.scopes.pop();
+    }
+
     pub fn get(&self, name: &str) -> Result<EvalValue, LoxError> {
         for scope in self.scopes.iter().rev() {
             if let Some(value) = scope.get(name) {
                 return Ok(value.clone());
             }
         }
-        Err(LoxError::RuntimeError(anyhow::anyhow!(format!(
+        Err(LoxError::RuntimeError(anyhow::anyhow!(
             "Undefined variable '{}'",
             name
-        ))))
+        )))
     }
 
     pub fn set(&mut self, name: &str, value: EvalValue) {
@@ -40,9 +48,9 @@ impl Environment {
                 return Ok(());
             }
         }
-        Err(LoxError::RuntimeError(anyhow::anyhow!(format!(
+        Err(LoxError::RuntimeError(anyhow::anyhow!(
             "Undefined variable '{}'",
             name
-        ))))
+        )))
     }
 }
