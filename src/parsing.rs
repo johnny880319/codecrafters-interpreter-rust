@@ -1,9 +1,11 @@
+use crate::error::LoxError;
 use crate::scanning::{Token, TokenType};
 use anyhow::Result;
 
 pub enum Expr {
     Number(f64),
     String(String),
+    Identifier(String),
     Bool(bool),
     Nil,
     Group(Box<Self>),
@@ -18,33 +20,49 @@ pub enum Expr {
     },
 }
 
-pub fn parse_expression(tokens: &[Token]) -> Result<Expr> {
+pub fn parse_expression(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
-        return Err(anyhow::anyhow!("No tokens to parse"));
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "No tokens to parse"
+        )));
     }
     if tokens[tokens.len() - 1].kind == TokenType::Eof {
-        return parse_equality(&tokens[..tokens.len() - 1]);
+        return parse_assignment(&tokens[..tokens.len() - 1]);
     }
-    parse_equality(tokens)
+    parse_assignment(tokens)
 }
 
-fn parse_equality(tokens: &[Token]) -> Result<Expr> {
-    if let Some(mid) =
-        find_rightmost_operator(tokens, &[TokenType::EqualEqual, TokenType::BangEqual])
-    {
-        let left = parse_equality(&tokens[0..mid])?;
-        let right = parse_comparison(&tokens[mid + 1..])?;
-        return Ok(Expr::Binary {
-            operator: tokens[mid].lexeme.clone(),
-            left: Box::new(left),
-            right: Box::new(right),
-        });
+fn parse_assignment(tokens: &[Token]) -> Result<Expr, LoxError> {
+    if tokens.len() > 2 && tokens[1].kind == TokenType::Equal {
+        if tokens[0].kind != TokenType::Identifier {
+            return Err(LoxError::CompileError(anyhow::anyhow!(
+                "Invalid assignment target: {:?}",
+                tokens[0]
+            )));
+        }
+
+        let identifier = tokens[0].lexeme.clone();
+        let value_expr = parse_assignment(&tokens[2..])?;
+        Ok(Expr::Binary {
+            operator: "=".to_string(),
+            left: Box::new(Expr::Identifier(identifier)),
+            right: Box::new(value_expr),
+        })
+    } else {
+        parse_equality(tokens)
     }
-    parse_comparison(tokens)
 }
 
-fn parse_comparison(tokens: &[Token]) -> Result<Expr> {
-    if let Some(mid) = find_rightmost_operator(
+fn parse_equality(tokens: &[Token]) -> Result<Expr, LoxError> {
+    handle_binary(
+        tokens,
+        &[TokenType::BangEqual, TokenType::EqualEqual],
+        parse_comparison,
+    )
+}
+
+fn parse_comparison(tokens: &[Token]) -> Result<Expr, LoxError> {
+    handle_binary(
         tokens,
         &[
             TokenType::Less,
@@ -52,47 +70,23 @@ fn parse_comparison(tokens: &[Token]) -> Result<Expr> {
             TokenType::Greater,
             TokenType::GreaterEqual,
         ],
-    ) {
-        let left = parse_comparison(&tokens[0..mid])?;
-        let right = parse_term(&tokens[mid + 1..])?;
-        return Ok(Expr::Binary {
-            operator: tokens[mid].lexeme.clone(),
-            left: Box::new(left),
-            right: Box::new(right),
-        });
-    }
-    parse_term(tokens)
+        parse_term,
+    )
 }
 
-fn parse_term(tokens: &[Token]) -> Result<Expr> {
-    if let Some(mid) = find_rightmost_operator(tokens, &[TokenType::Plus, TokenType::Minus]) {
-        let left = parse_term(&tokens[0..mid])?;
-        let right = parse_factor(&tokens[mid + 1..])?;
-        return Ok(Expr::Binary {
-            operator: tokens[mid].lexeme.clone(),
-            left: Box::new(left),
-            right: Box::new(right),
-        });
-    }
-    parse_factor(tokens)
+fn parse_term(tokens: &[Token]) -> Result<Expr, LoxError> {
+    handle_binary(tokens, &[TokenType::Plus, TokenType::Minus], parse_factor)
 }
 
-fn parse_factor(tokens: &[Token]) -> Result<Expr> {
-    if let Some(mid) = find_rightmost_operator(tokens, &[TokenType::Star, TokenType::Slash]) {
-        let left = parse_factor(&tokens[0..mid])?;
-        let right = parse_unary(&tokens[mid + 1..])?;
-        return Ok(Expr::Binary {
-            operator: tokens[mid].lexeme.clone(),
-            left: Box::new(left),
-            right: Box::new(right),
-        });
-    }
-    parse_unary(tokens)
+fn parse_factor(tokens: &[Token]) -> Result<Expr, LoxError> {
+    handle_binary(tokens, &[TokenType::Star, TokenType::Slash], parse_unary)
 }
 
-fn parse_unary(tokens: &[Token]) -> Result<Expr> {
+fn parse_unary(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
-        return Err(anyhow::anyhow!("No tokens to parse"));
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "No tokens to parse"
+        )));
     }
 
     match tokens[0].kind {
@@ -107,9 +101,11 @@ fn parse_unary(tokens: &[Token]) -> Result<Expr> {
     }
 }
 
-fn parse_primary(tokens: &[Token]) -> Result<Expr> {
+fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
-        return Err(anyhow::anyhow!("No tokens to parse"));
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "No tokens to parse"
+        )));
     }
 
     let n = tokens.len();
@@ -118,58 +114,78 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr> {
         TokenType::LeftParen if tokens[n - 1].kind == TokenType::RightParen => {
             Ok(Expr::Group(Box::new(parse_expression(&tokens[1..n - 1])?)))
         }
-        _ if n != 1 => Err(anyhow::anyhow!("Unexpected primary tokens: {:?}", tokens)),
+        _ if n != 1 => Err(LoxError::CompileError(anyhow::anyhow!(
+            "Unexpected primary tokens: {:?}",
+            tokens
+        ))),
         TokenType::Number => {
-            let value = tokens[0]
-                .literal
-                .as_ref()
-                .ok_or_else(|| anyhow::anyhow!("Expected literal for number token"))?;
+            let value = tokens[0].literal.as_ref().ok_or_else(|| {
+                LoxError::CompileError(anyhow::anyhow!("Expected literal for number token"))
+            })?;
             let value = value
                 .parse::<f64>()
-                .map_err(|_| anyhow::anyhow!("Invalid number: {value}"))?;
+                .map_err(|_| LoxError::CompileError(anyhow::anyhow!("Invalid number: {value}")))?;
             Ok(Expr::Number(value))
         }
         TokenType::String => {
-            let value = tokens[0]
-                .literal
-                .as_ref()
-                .ok_or_else(|| anyhow::anyhow!("Expected literal for string token"))?;
+            let value = tokens[0].literal.as_ref().ok_or_else(|| {
+                LoxError::CompileError(anyhow::anyhow!("Expected literal for string token"))
+            })?;
             Ok(Expr::String(value.clone()))
+        }
+        TokenType::Identifier => {
+            let name = tokens[0].lexeme.clone();
+            Ok(Expr::Identifier(name))
         }
         TokenType::True => Ok(Expr::Bool(true)),
         TokenType::False => Ok(Expr::Bool(false)),
         TokenType::Nil => Ok(Expr::Nil),
-        _ => Err(anyhow::anyhow!("Unexpected primary tokens: {:?}", tokens)),
+        _ => Err(LoxError::CompileError(anyhow::anyhow!(
+            "Unexpected primary tokens: {:?}",
+            tokens
+        ))),
     }
 }
 
-fn find_rightmost_operator(tokens: &[Token], operators: &[TokenType]) -> Option<usize> {
-    if tokens.is_empty() {
-        return None;
-    }
+fn handle_binary(
+    tokens: &[Token],
+    operators: &[TokenType],
+    next_parser: fn(&[Token]) -> Result<Expr, LoxError>,
+) -> Result<Expr, LoxError> {
+    let mut left_expr = None;
+    let mut operator = None;
 
+    let mut l = 0;
     let mut parentheses_depth = 0;
-    let mut mid = tokens.len();
 
-    while mid > 0 {
-        mid -= 1;
-        match tokens[mid].kind {
-            TokenType::RightParen => {
-                parentheses_depth += 1;
-            }
-            TokenType::LeftParen => {
-                parentheses_depth -= 1;
-            }
-            ref k if parentheses_depth == 0 && operators.contains(k) => {
-                if mid == 0 || !is_expression(&tokens[mid - 1]) {
-                    continue;
-                }
-                return Some(mid);
+    for (r, token) in tokens.iter().enumerate() {
+        match token.kind {
+            TokenType::LeftParen => parentheses_depth += 1,
+            TokenType::RightParen => parentheses_depth -= 1,
+            _ if parentheses_depth != 0 || r == 0 || !is_expression(&tokens[r - 1]) => {}
+            ref k if operators.contains(k) => {
+                let right_expr = next_parser(&tokens[l..r])?;
+                left_expr = Some(get_left_expr(operator, left_expr, right_expr));
+                operator = Some(tokens[r].lexeme.clone());
+                l = r + 1;
             }
             _ => {}
         }
     }
-    None
+
+    let right_expr = next_parser(&tokens[l..tokens.len()])?;
+    Ok(get_left_expr(operator, left_expr, right_expr))
+}
+
+fn get_left_expr(operator: Option<String>, left_expr: Option<Expr>, right_expr: Expr) -> Expr {
+    match left_expr {
+        Some(left) => Expr::Binary {
+            operator: operator.unwrap(),
+            left: Box::new(left),
+            right: Box::new(right_expr),
+        },
+        None => right_expr,
+    }
 }
 
 const fn is_expression(token: &Token) -> bool {
