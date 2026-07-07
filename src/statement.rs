@@ -1,40 +1,31 @@
-use crate::environment::Environment;
 use crate::error::LoxError;
-use crate::evaluate;
-use crate::evaluate::EvalValue;
 use crate::parsing;
-use crate::printing;
+use crate::parsing::Expr;
 use crate::scanning::{Token, TokenType};
 
 use anyhow::Result;
 
-pub fn run_program(tokens: &[Token], env: &mut Environment) -> Result<(), LoxError> {
-    let end = run_declarations(tokens, 0, env)?;
-    if end >= tokens.len() || tokens[end].kind != TokenType::Eof {
+pub enum Stmt {
+    Var {
+        name: String,
+        initializer: Option<Expr>,
+    },
+    Expr(Expr),
+    Print(Expr),
+    Block(Vec<Self>),
+}
+
+pub fn parse_program(tokens: &[Token]) -> Result<Vec<Stmt>, LoxError> {
+    let (stmts, end) = parse_declarations(tokens, 0)?;
+    if end > tokens.len() || tokens[end - 1].kind != TokenType::Eof {
         return Err(LoxError::CompileError(anyhow::anyhow!(
             "Expected end of input after program"
         )));
     }
-    Ok(())
+    Ok(stmts)
 }
 
-fn run_declarations(
-    tokens: &[Token],
-    mut start: usize,
-    env: &mut Environment,
-) -> Result<usize, LoxError> {
-    let end_tokens = [TokenType::RightBrace, TokenType::Eof];
-    while start < tokens.len() && !end_tokens.contains(&tokens[start].kind) {
-        start = run_declaration(tokens, start, env)?;
-    }
-    Ok(start)
-}
-
-fn run_declaration(
-    tokens: &[Token],
-    start: usize,
-    env: &mut Environment,
-) -> Result<usize, LoxError> {
+fn parse_declaration(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
     if start >= tokens.len() {
         return Err(LoxError::CompileError(anyhow::anyhow!(
             "Expected a declaration but found end of input"
@@ -42,12 +33,12 @@ fn run_declaration(
     }
 
     match tokens[start].kind {
-        TokenType::Var => run_var_decl(tokens, start, env),
-        _ => run_statement(tokens, start, env),
+        TokenType::Var => parse_var_decl(tokens, start),
+        _ => parse_statement(tokens, start),
     }
 }
 
-fn run_var_decl(tokens: &[Token], start: usize, env: &mut Environment) -> Result<usize, LoxError> {
+fn parse_var_decl(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
     if start + 2 >= tokens.len()
         || tokens[start].kind != TokenType::Var
         || tokens[start + 1].kind != TokenType::Identifier
@@ -57,7 +48,7 @@ fn run_var_decl(tokens: &[Token], start: usize, env: &mut Environment) -> Result
         )));
     }
 
-    let identifier = tokens[start + 1].lexeme.clone();
+    let name = tokens[start + 1].lexeme.clone();
     let end =
         find_leftmost_operator(tokens, start + 2, &[TokenType::Semicolon]).ok_or_else(|| {
             LoxError::CompileError(anyhow::anyhow!(
@@ -65,22 +56,26 @@ fn run_var_decl(tokens: &[Token], start: usize, env: &mut Environment) -> Result
             ))
         })?;
 
-    let eval_value = if tokens[start + 2].kind == TokenType::Equal {
-        let expr = parsing::parse_expression(&tokens[start + 3..end])?;
-        evaluate::evaluate_expression(expr, env)?
+    let initializer = if tokens[start + 2].kind == TokenType::Equal {
+        parsing::parse_expression(&tokens[start + 3..end])?
     } else if end == start + 2 {
-        EvalValue::Nil
+        Expr::Nil
     } else {
         return Err(LoxError::CompileError(anyhow::anyhow!(
             "Invalid variable declaration"
         )));
     };
 
-    env.set(&identifier, eval_value);
-    Ok(end + 1)
+    Ok((
+        Stmt::Var {
+            name,
+            initializer: Some(initializer),
+        },
+        end + 1,
+    ))
 }
 
-fn run_statement(tokens: &[Token], start: usize, env: &mut Environment) -> Result<usize, LoxError> {
+fn parse_statement(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
     if start >= tokens.len() {
         return Err(LoxError::CompileError(anyhow::anyhow!(
             "Expected a statement but found end of input"
@@ -88,45 +83,31 @@ fn run_statement(tokens: &[Token], start: usize, env: &mut Environment) -> Resul
     }
 
     match tokens[start].kind {
-        TokenType::Print => run_print_stmt(tokens, start, env),
-        TokenType::LeftBrace => run_block(tokens, start, env),
-        _ => run_expr_stmt(tokens, start, env),
+        TokenType::Print => parse_print_stmt(tokens, start),
+        TokenType::LeftBrace => parse_block(tokens, start),
+        _ => parse_expr_stmt(tokens, start),
     }
 }
 
-fn run_block(tokens: &[Token], start: usize, env: &mut Environment) -> Result<usize, LoxError> {
+fn parse_block(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
     if start >= tokens.len() || tokens[start].kind != TokenType::LeftBrace {
         return Err(LoxError::CompileError(anyhow::anyhow!(
             "Expected left brace at the start of a block"
         )));
     }
-    let end = find_leftmost_operator(tokens, start, &[TokenType::RightBrace]).ok_or_else(|| {
-        LoxError::CompileError(anyhow::anyhow!("Block must end with a right brace"))
-    })?;
 
-    // must pop the scope after running the block, even if an error occurs
-    env.push_scope();
-    let run_end = run_declarations(tokens, start + 1, env);
-    env.pop_scope();
+    let (stmt, end) = parse_declarations(tokens, start + 1)?;
 
-    match run_end {
-        Ok(run_end) => {
-            if run_end != end {
-                return Err(LoxError::CompileError(anyhow::anyhow!(
-                    "Expected right brace at the end of a block"
-                )));
-            }
-            Ok(end + 1)
-        }
-        Err(e) => Err(e),
+    if end > tokens.len() || tokens[end - 1].kind != TokenType::RightBrace {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Expected right brace at the end of a block"
+        )));
     }
+
+    Ok((Stmt::Block(stmt), end))
 }
 
-fn run_print_stmt(
-    tokens: &[Token],
-    start: usize,
-    env: &mut Environment,
-) -> Result<usize, LoxError> {
+fn parse_print_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
     if start >= tokens.len() || tokens[start].kind != TokenType::Print {
         return Err(LoxError::CompileError(anyhow::anyhow!(
             "Expected 'print' keyword"
@@ -141,12 +122,10 @@ fn run_print_stmt(
         })?;
 
     let expr = parsing::parse_expression(&tokens[start + 1..end])?;
-    let eval_value = evaluate::evaluate_expression(expr, env)?;
-    printing::print_evaluate_results(eval_value);
-    Ok(end + 1)
+    Ok((Stmt::Print(expr), end + 1))
 }
 
-fn run_expr_stmt(tokens: &[Token], start: usize, env: &mut Environment) -> Result<usize, LoxError> {
+fn parse_expr_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
     let end = find_leftmost_operator(tokens, start, &[TokenType::Semicolon]).ok_or_else(|| {
         LoxError::CompileError(anyhow::anyhow!(
             "Expression statement must end with a semicolon"
@@ -154,8 +133,18 @@ fn run_expr_stmt(tokens: &[Token], start: usize, env: &mut Environment) -> Resul
     })?;
 
     let expr = parsing::parse_expression(&tokens[start..end])?;
-    _ = evaluate::evaluate_expression(expr, env)?;
-    Ok(end + 1)
+    Ok((Stmt::Expr(expr), end + 1))
+}
+
+fn parse_declarations(tokens: &[Token], mut start: usize) -> Result<(Vec<Stmt>, usize), LoxError> {
+    let end_tokens = [TokenType::RightBrace, TokenType::Eof];
+    let mut stmts = Vec::new();
+    while start < tokens.len() && !end_tokens.contains(&tokens[start].kind) {
+        let (stmt, end) = parse_declaration(tokens, start)?;
+        stmts.push(stmt);
+        start = end;
+    }
+    Ok((stmts, start + 1))
 }
 
 fn find_leftmost_operator(

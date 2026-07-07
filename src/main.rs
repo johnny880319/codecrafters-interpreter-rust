@@ -3,8 +3,8 @@ mod error;
 mod evaluate;
 mod parsing;
 mod printing;
-mod running;
 mod scanning;
+mod statement;
 
 use std::env;
 use std::fs;
@@ -73,9 +73,16 @@ fn main() {
                 eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
-            running::run_program(&tokens, &mut Environment::new()).unwrap_or_else(|e| {
+            let stmts = statement::parse_program(&tokens).unwrap_or_else(|e| {
                 error::handle_error(e);
+                Vec::new()
             });
+            let env = &mut Environment::new();
+            for stmt in stmts {
+                evaluate::evaluate_statement(stmt, env).unwrap_or_else(|e| {
+                    error::handle_error(e);
+                });
+            }
         }
         _ => {
             eprintln!("Unknown command: {command}");

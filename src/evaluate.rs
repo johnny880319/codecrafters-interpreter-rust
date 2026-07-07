@@ -1,6 +1,8 @@
 use crate::environment::Environment;
 use crate::error::LoxError;
 use crate::parsing::Expr;
+use crate::printing;
+use crate::statement::Stmt;
 use anyhow::Result;
 
 #[derive(PartialEq, Clone)]
@@ -9,6 +11,42 @@ pub enum EvalValue {
     String(String),
     Bool(bool),
     Nil,
+}
+
+pub fn evaluate_statement(stmt: Stmt, env: &mut Environment) -> Result<(), LoxError> {
+    match stmt {
+        Stmt::Var { name, initializer } => {
+            let val = if let Some(initializer) = initializer {
+                evaluate_expression(initializer, env)?
+            } else {
+                EvalValue::Nil
+            };
+            env.set(&name, val);
+            Ok(())
+        }
+        Stmt::Expr(expr) => {
+            evaluate_expression(expr, env)?;
+            Ok(())
+        }
+        Stmt::Print(expr) => {
+            let val = evaluate_expression(expr, env)?;
+            printing::print_evaluate_results(val);
+            Ok(())
+        }
+        Stmt::Block(stmts) => {
+            let mut err = None;
+            env.push_scope();
+            for stmt in stmts {
+                let result = evaluate_statement(stmt, env);
+                if let Err(e) = result {
+                    err = Some(e);
+                    break;
+                }
+            }
+            env.pop_scope();
+            err.map_or_else(|| Ok(()), Err)
+        }
+    }
 }
 
 pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValue, LoxError> {
