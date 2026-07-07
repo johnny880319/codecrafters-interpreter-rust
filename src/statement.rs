@@ -13,6 +13,10 @@ pub enum Stmt {
     Expr(Expr),
     Print(Expr),
     Block(Vec<Self>),
+    If {
+        condition: Expr,
+        then_branch: Box<Self>,
+    },
 }
 
 pub fn parse_program(tokens: &[Token]) -> Result<Vec<Stmt>, LoxError> {
@@ -85,6 +89,7 @@ fn parse_statement(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxE
     match tokens[start].kind {
         TokenType::Print => parse_print_stmt(tokens, start),
         TokenType::LeftBrace => parse_block(tokens, start),
+        TokenType::If => parse_if_stmt(tokens, start),
         _ => parse_expr_stmt(tokens, start),
     }
 }
@@ -134,6 +139,35 @@ fn parse_expr_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxE
 
     let expr = parsing::parse_expression(&tokens[start..end])?;
     Ok((Stmt::Expr(expr), end + 1))
+}
+
+fn parse_if_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
+    if start + 4 >= tokens.len()
+        || tokens[start].kind != TokenType::If
+        || tokens[start + 1].kind != TokenType::LeftParen
+    {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Invalid if statement syntax"
+        )));
+    }
+
+    let condition_start = start + 2;
+    let condition_end = find_leftmost_operator(tokens, start + 1, &[TokenType::RightParen])
+        .ok_or_else(|| {
+            LoxError::CompileError(anyhow::anyhow!(
+                "If statement condition must be enclosed in parentheses"
+            ))
+        })?;
+
+    let condition = parsing::parse_expression(&tokens[condition_start..condition_end])?;
+    let (then_branch, end) = parse_statement(tokens, condition_end + 1)?;
+    Ok((
+        Stmt::If {
+            condition,
+            then_branch: Box::new(then_branch),
+        },
+        end,
+    ))
 }
 
 fn parse_declarations(tokens: &[Token], mut start: usize) -> Result<(Vec<Stmt>, usize), LoxError> {

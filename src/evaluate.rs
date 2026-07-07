@@ -46,6 +46,19 @@ pub fn evaluate_statement(stmt: Stmt, env: &mut Environment) -> Result<(), LoxEr
             env.pop_scope();
             err.map_or_else(|| Ok(()), Err)
         }
+        Stmt::If {
+            condition,
+            then_branch,
+        } => {
+            let cond_val = evaluate_expression(condition, env)?;
+            match cond_val {
+                EvalValue::Bool(true) => evaluate_statement(*then_branch, env),
+                EvalValue::Bool(false) | EvalValue::Nil => Ok(()),
+                _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
+                    "If statement condition must be a boolean"
+                ))),
+            }
+        }
     }
 }
 
