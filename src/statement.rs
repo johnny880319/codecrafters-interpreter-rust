@@ -18,6 +18,10 @@ pub enum Stmt {
         then_branch: Box<Self>,
         else_branch: Option<Box<Self>>,
     },
+    While {
+        condition: Expr,
+        loop_branch: Box<Self>,
+    },
 }
 
 pub fn parse_program(tokens: &[Token]) -> Result<Vec<Stmt>, LoxError> {
@@ -91,6 +95,7 @@ fn parse_statement(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxE
         TokenType::Print => parse_print_stmt(tokens, start),
         TokenType::LeftBrace => parse_block(tokens, start),
         TokenType::If => parse_if_stmt(tokens, start),
+        TokenType::While => parse_while_stmt(tokens, start),
         _ => parse_expr_stmt(tokens, start),
     }
 }
@@ -174,6 +179,36 @@ fn parse_if_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxErr
             condition,
             then_branch: Box::new(then_branch),
             else_branch,
+        },
+        end,
+    ))
+}
+
+fn parse_while_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
+    if start + 4 >= tokens.len()
+        || tokens[start].kind != TokenType::While
+        || tokens[start + 1].kind != TokenType::LeftParen
+    {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Invalid while statement syntax"
+        )));
+    }
+
+    let condition_start = start + 2;
+    let condition_end = find_leftmost_operator(tokens, start + 1, &[TokenType::RightParen])
+        .ok_or_else(|| {
+            LoxError::CompileError(anyhow::anyhow!(
+                "While statement condition must be enclosed in parentheses"
+            ))
+        })?;
+
+    let condition = parsing::parse_expression(&tokens[condition_start..condition_end])?;
+    let (loop_branch, end) = parse_statement(tokens, condition_end + 1)?;
+
+    Ok((
+        Stmt::While {
+            condition,
+            loop_branch: Box::new(loop_branch),
         },
         end,
     ))

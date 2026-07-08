@@ -79,7 +79,7 @@ fn main() {
             });
             let env = &mut Environment::new();
             for stmt in stmts {
-                evaluate::evaluate_statement(stmt, env).unwrap_or_else(|e| {
+                evaluate::evaluate_statement(&stmt, env).unwrap_or_else(|e| {
                     error::handle_error(e);
                 });
             }

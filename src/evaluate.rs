@@ -13,23 +13,23 @@ pub enum EvalValue {
     Nil,
 }
 
-pub fn evaluate_statement(stmt: Stmt, env: &mut Environment) -> Result<(), LoxError> {
+pub fn evaluate_statement(stmt: &Stmt, env: &mut Environment) -> Result<(), LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
             let val = if let Some(initializer) = initializer {
-                evaluate_expression(&initializer, env)?
+                evaluate_expression(initializer, env)?
             } else {
                 EvalValue::Nil
             };
-            env.set(&name, val);
+            env.set(name, val);
             Ok(())
         }
         Stmt::Expr(expr) => {
-            evaluate_expression(&expr, env)?;
+            evaluate_expression(expr, env)?;
             Ok(())
         }
         Stmt::Print(expr) => {
-            let val = evaluate_expression(&expr, env)?;
+            let val = evaluate_expression(expr, env)?;
             printing::print_evaluate_results(val);
             Ok(())
         }
@@ -51,15 +51,25 @@ pub fn evaluate_statement(stmt: Stmt, env: &mut Environment) -> Result<(), LoxEr
             then_branch,
             else_branch,
         } => {
-            let cond_val = evaluate_expression(&condition, env)?;
+            let cond_val = evaluate_expression(condition, env)?;
             match cond_val {
-                EvalValue::Bool(false) | EvalValue::Nil => else_branch.map_or_else(
+                EvalValue::Bool(false) | EvalValue::Nil => else_branch.as_ref().map_or_else(
                     || Ok(()),
-                    |else_branch| evaluate_statement(*else_branch, env),
+                    |else_branch| evaluate_statement(else_branch, env),
                 ),
-                _ => evaluate_statement(*then_branch, env),
+                _ => evaluate_statement(then_branch, env),
             }
         }
+        Stmt::While {
+            condition,
+            loop_branch,
+        } => loop {
+            let cond_val = evaluate_expression(condition, env)?;
+            match cond_val {
+                EvalValue::Bool(false) | EvalValue::Nil => break Ok(()),
+                _ => evaluate_statement(loop_branch, env)?,
+            }
+        },
     }
 }
 
