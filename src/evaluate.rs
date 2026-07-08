@@ -17,7 +17,7 @@ pub fn evaluate_statement(stmt: Stmt, env: &mut Environment) -> Result<(), LoxEr
     match stmt {
         Stmt::Var { name, initializer } => {
             let val = if let Some(initializer) = initializer {
-                evaluate_expression(initializer, env)?
+                evaluate_expression(&initializer, env)?
             } else {
                 EvalValue::Nil
             };
@@ -25,11 +25,11 @@ pub fn evaluate_statement(stmt: Stmt, env: &mut Environment) -> Result<(), LoxEr
             Ok(())
         }
         Stmt::Expr(expr) => {
-            evaluate_expression(expr, env)?;
+            evaluate_expression(&expr, env)?;
             Ok(())
         }
         Stmt::Print(expr) => {
-            let val = evaluate_expression(expr, env)?;
+            let val = evaluate_expression(&expr, env)?;
             printing::print_evaluate_results(val);
             Ok(())
         }
@@ -51,31 +51,28 @@ pub fn evaluate_statement(stmt: Stmt, env: &mut Environment) -> Result<(), LoxEr
             then_branch,
             else_branch,
         } => {
-            let cond_val = evaluate_expression(condition, env)?;
+            let cond_val = evaluate_expression(&condition, env)?;
             match cond_val {
-                EvalValue::Bool(true) => evaluate_statement(*then_branch, env),
                 EvalValue::Bool(false) | EvalValue::Nil => else_branch.map_or_else(
                     || Ok(()),
                     |else_branch| evaluate_statement(*else_branch, env),
                 ),
-                _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
-                    "If statement condition must be a boolean"
-                ))),
+                _ => evaluate_statement(*then_branch, env),
             }
         }
     }
 }
 
-pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValue, LoxError> {
+pub fn evaluate_expression(expr: &Expr, env: &mut Environment) -> Result<EvalValue, LoxError> {
     match expr {
-        Expr::Number(value) => Ok(EvalValue::Number(value)),
-        Expr::String(value) => Ok(EvalValue::String(value)),
-        Expr::Bool(value) => Ok(EvalValue::Bool(value)),
+        Expr::Number(value) => Ok(EvalValue::Number(*value)),
+        Expr::String(value) => Ok(EvalValue::String(value.clone())),
+        Expr::Bool(value) => Ok(EvalValue::Bool(*value)),
         Expr::Nil => Ok(EvalValue::Nil),
-        Expr::Identifier(value) => env.get(&value),
-        Expr::Group(inner) => evaluate_expression(*inner, env),
+        Expr::Identifier(value) => env.get(value),
+        Expr::Group(inner) => evaluate_expression(inner, env),
         Expr::Unary { operator, right } => {
-            let evaluated_right = evaluate_expression(*right, env)?;
+            let evaluated_right = evaluate_expression(right, env)?;
             match (operator.as_str(), evaluated_right) {
                 ("-", EvalValue::Number(value)) => Ok(EvalValue::Number(-value)),
                 ("!", EvalValue::Bool(value)) => Ok(EvalValue::Bool(!value)),
@@ -91,20 +88,33 @@ pub fn evaluate_expression(expr: Expr, env: &mut Environment) -> Result<EvalValu
             left,
             right,
         } => {
-            if operator == "=" {
-                if let Expr::Identifier(identifier) = *left {
-                    let evaluated_right = evaluate_expression(*right, env)?;
-                    env.assign(&identifier, evaluated_right.clone())?;
-                    return Ok(evaluated_right);
+            match operator.as_str() {
+                "=" => {
+                    if let Expr::Identifier(identifier) = &**left {
+                        let evaluated_right = evaluate_expression(right, env)?;
+                        env.assign(identifier, evaluated_right.clone())?;
+                        return Ok(evaluated_right);
+                    }
+                    return Err(LoxError::RuntimeError(anyhow::anyhow!(
+                        "Invalid assignment target"
+                    )));
                 }
-                return Err(LoxError::RuntimeError(anyhow::anyhow!(
-                    "Invalid assignment target"
-                )));
+                "or" | "and" => match (evaluate_expression(left, env)?, operator.as_str()) {
+                    (EvalValue::Bool(false) | EvalValue::Nil, "or") => {
+                        return evaluate_expression(right, env);
+                    }
+                    (eval_left, "or") => return Ok(eval_left),
+                    (EvalValue::Bool(false), "and") => return Ok(EvalValue::Bool(false)),
+                    (EvalValue::Nil, "and") => return Ok(EvalValue::Nil),
+                    (_, "and") => return evaluate_expression(right, env),
+                    _ => {}
+                },
+                _ => {}
             }
 
             // must ensure that evaluate left expression before right expression, to avoid side effects
-            let evaluated_left = evaluate_expression(*left, env)?;
-            let evaluated_right = evaluate_expression(*right, env)?;
+            let evaluated_left = evaluate_expression(left, env)?;
+            let evaluated_right = evaluate_expression(right, env)?;
             match (operator.as_str(), evaluated_left, evaluated_right) {
                 ("+", EvalValue::Number(l), EvalValue::Number(r)) => Ok(EvalValue::Number(l + r)),
                 ("+", EvalValue::String(l), EvalValue::String(r)) => Ok(EvalValue::String(l + &r)),

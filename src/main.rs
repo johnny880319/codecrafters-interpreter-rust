@@ -61,7 +61,7 @@ fn main() {
                 Expr::Nil
             });
 
-            let eval_value = evaluate::evaluate_expression(expr, &mut Environment::new())
+            let eval_value = evaluate::evaluate_expression(&expr, &mut Environment::new())
                 .unwrap_or_else(|e| {
                     error::handle_error(e);
                     EvalValue::Nil
