@@ -16,6 +16,7 @@ pub enum Stmt {
     If {
         condition: Expr,
         then_branch: Box<Self>,
+        else_branch: Option<Box<Self>>,
     },
 }
 
@@ -160,11 +161,19 @@ fn parse_if_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxErr
         })?;
 
     let condition = parsing::parse_expression(&tokens[condition_start..condition_end])?;
-    let (then_branch, end) = parse_statement(tokens, condition_end + 1)?;
+    let (then_branch, mut end) = parse_statement(tokens, condition_end + 1)?;
+
+    let mut else_branch = None;
+    if end < tokens.len() && tokens[end].kind == TokenType::Else {
+        let (else_stmt, else_end) = parse_statement(tokens, end + 1)?;
+        (else_branch, end) = (Some(Box::new(else_stmt)), else_end);
+    }
+
     Ok((
         Stmt::If {
             condition,
             then_branch: Box::new(then_branch),
+            else_branch,
         },
         end,
     ))
