@@ -22,6 +22,12 @@ pub enum Stmt {
         condition: Expr,
         loop_branch: Box<Self>,
     },
+    For {
+        initializer: Option<Box<Self>>,
+        condition: Option<Expr>,
+        increment: Option<Expr>,
+        loop_branch: Box<Self>,
+    },
 }
 
 pub fn parse_program(tokens: &[Token]) -> Result<Vec<Stmt>, LoxError> {
@@ -96,6 +102,7 @@ fn parse_statement(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxE
         TokenType::LeftBrace => parse_block(tokens, start),
         TokenType::If => parse_if_stmt(tokens, start),
         TokenType::While => parse_while_stmt(tokens, start),
+        TokenType::For => parse_for_stmt(tokens, start),
         _ => parse_expr_stmt(tokens, start),
     }
 }
@@ -208,6 +215,79 @@ fn parse_while_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), Lox
     Ok((
         Stmt::While {
             condition,
+            loop_branch: Box::new(loop_branch),
+        },
+        end,
+    ))
+}
+
+fn parse_for_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
+    if start + 4 >= tokens.len()
+        || tokens[start].kind != TokenType::For
+        || tokens[start + 1].kind != TokenType::LeftParen
+    {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Invalid for statement syntax"
+        )));
+    }
+    let mut offset = start + 2;
+
+    let initializer = match tokens[offset].kind {
+        TokenType::Semicolon => {
+            offset += 1;
+            None
+        }
+        TokenType::Var => {
+            let (stmt, end) = parse_var_decl(tokens, offset)?;
+            offset = end;
+            Some(stmt)
+        }
+        _ => {
+            let (stmt, end) = parse_expr_stmt(tokens, offset)?;
+            offset = end;
+            Some(stmt)
+        }
+    };
+
+    let condition = if tokens[offset].kind == TokenType::Semicolon {
+        offset += 1;
+        None
+    } else {
+        let end =
+            find_leftmost_operator(tokens, offset, &[TokenType::Semicolon]).ok_or_else(|| {
+                LoxError::CompileError(anyhow::anyhow!(
+                    "For statement condition must end with a semicolon"
+                ))
+            })?;
+        let expr = parsing::parse_expression(&tokens[offset..end])?;
+        offset = end + 1;
+        Some(expr)
+    };
+
+    let increment = if tokens[offset].kind == TokenType::RightParen {
+        offset += 1;
+        None
+    } else {
+        // Find the right parenthesis from the left parenthesis, not from the current offset.
+        let end = find_leftmost_operator(tokens, start + 1, &[TokenType::RightParen]).ok_or_else(
+            || {
+                LoxError::CompileError(anyhow::anyhow!(
+                    "For statement increment must end with a right parenthesis"
+                ))
+            },
+        )?;
+        let expr = parsing::parse_expression(&tokens[offset..end])?;
+        offset = end + 1;
+        Some(expr)
+    };
+
+    let (loop_branch, end) = parse_statement(tokens, offset)?;
+
+    Ok((
+        Stmt::For {
+            initializer: initializer.map(Box::new),
+            condition,
+            increment,
             loop_branch: Box::new(loop_branch),
         },
         end,

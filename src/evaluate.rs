@@ -70,6 +70,29 @@ pub fn evaluate_statement(stmt: &Stmt, env: &mut Environment) -> Result<(), LoxE
                 _ => evaluate_statement(loop_branch, env)?,
             }
         },
+        Stmt::For {
+            initializer,
+            condition,
+            increment,
+            loop_branch,
+        } => {
+            if let Some(initializer) = initializer {
+                evaluate_statement(initializer, env)?;
+            }
+            loop {
+                if let Some(condition) = condition {
+                    let cond_val = evaluate_expression(condition, env)?;
+                    match cond_val {
+                        EvalValue::Bool(false) | EvalValue::Nil => break Ok(()),
+                        _ => {}
+                    }
+                }
+                evaluate_statement(loop_branch, env)?;
+                if let Some(increment) = increment {
+                    evaluate_expression(increment, env)?;
+                }
+            }
+        }
     }
 }
 
