@@ -72,23 +72,26 @@ pub fn evaluate_statement(stmt: &Stmt, env: &mut Environment) -> Result<(), LoxE
             loop_branch,
         } => {
             env.push_scope();
-            if let Some(initializer) = initializer {
-                evaluate_statement(initializer, env).inspect_err(|_| env.pop_scope())?;
-            }
-            loop {
-                if let Some(condition) = condition {
-                    let cond_val =
-                        evaluate_expression(condition, env).inspect_err(|_| env.pop_scope())?;
-                    match cond_val {
-                        EvalValue::Bool(false) | EvalValue::Nil => break Ok(()),
-                        _ => {}
+            let result = (|| {
+                if let Some(initializer) = initializer {
+                    evaluate_statement(initializer, env)?;
+                }
+                loop {
+                    if let Some(condition) = condition {
+                        let cond_val = evaluate_expression(condition, env)?;
+                        match cond_val {
+                            EvalValue::Bool(false) | EvalValue::Nil => break Ok(()),
+                            _ => {}
+                        }
+                    }
+                    evaluate_statement(loop_branch, env)?;
+                    if let Some(increment) = increment {
+                        evaluate_expression(increment, env)?;
                     }
                 }
-                evaluate_statement(loop_branch, env).inspect_err(|_| env.pop_scope())?;
-                if let Some(increment) = increment {
-                    evaluate_expression(increment, env).inspect_err(|_| env.pop_scope())?;
-                }
-            }
+            })();
+            env.pop_scope();
+            result
         }
     }
 }
