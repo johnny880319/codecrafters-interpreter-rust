@@ -57,7 +57,7 @@ fn main() {
                 error::handle_error(e);
             });
 
-            let eval_value = evaluate::evaluate_expression(&expr, &mut Environment::new())
+            let eval_value = evaluate::evaluate_expression(&expr, &Environment::new())
                 .unwrap_or_else(|e| {
                     error::handle_error(e);
                 });

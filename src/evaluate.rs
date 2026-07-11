@@ -15,13 +15,11 @@ pub enum EvalValue {
         name: String,
         params: Vec<String>,
         body: Box<Stmt>,
+        closure: Option<Environment>,
     },
 }
 
-pub fn evaluate_statement(
-    stmt: &Stmt,
-    env: &mut Environment,
-) -> Result<Option<EvalValue>, LoxError> {
+pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalValue>, LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
             let val = evaluate_expression(initializer, env)?;
@@ -42,17 +40,15 @@ pub fn evaluate_statement(
             Ok(Some(val))
         }
         Stmt::Block(stmts) => {
-            env.push_scope();
-            let result = (|| {
+            let new_env = env.clone().push_scope();
+            (|| {
                 for stmt in stmts {
-                    if let Some(val) = evaluate_statement(stmt, env)? {
+                    if let Some(val) = evaluate_statement(stmt, &new_env)? {
                         return Ok(Some(val));
                     }
                 }
                 Ok(None)
-            })();
-            env.pop_scope();
-            result
+            })()
         }
         Stmt::If {
             condition,
@@ -88,27 +84,25 @@ pub fn evaluate_statement(
             increment,
             loop_branch,
         } => {
-            env.push_scope();
-            let result = (|| {
+            let new_env = env.clone().push_scope();
+            (|| {
                 if let Some(initializer) = initializer {
-                    evaluate_statement(initializer, env)?;
+                    evaluate_statement(initializer, &new_env)?;
                 }
                 loop {
                     if let Some(condition) = condition {
-                        let cond_val = evaluate_expression(condition, env)?;
+                        let cond_val = evaluate_expression(condition, &new_env)?;
                         match cond_val {
                             EvalValue::Bool(false) | EvalValue::Nil => return Ok(None),
                             _ => {}
                         }
                     }
-                    evaluate_statement(loop_branch, env)?;
+                    evaluate_statement(loop_branch, &new_env)?;
                     if let Some(increment) = increment {
-                        evaluate_expression(increment, env)?;
+                        evaluate_expression(increment, &new_env)?;
                     }
                 }
-            })();
-            env.pop_scope();
-            result
+            })()
         }
         Stmt::Fun { name, params, body } => {
             env.set(
@@ -117,6 +111,7 @@ pub fn evaluate_statement(
                     name: name.clone(),
                     params: params.clone(),
                     body: body.clone(),
+                    closure: Some(env.clone()),
                 },
             );
             Ok(None)
@@ -124,7 +119,8 @@ pub fn evaluate_statement(
     }
 }
 
-pub fn evaluate_expression(expr: &Expr, env: &mut Environment) -> Result<EvalValue, LoxError> {
+#[allow(clippy::too_many_lines)]
+pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, LoxError> {
     match expr {
         Expr::Number(value) => Ok(EvalValue::Number(*value)),
         Expr::String(value) => Ok(EvalValue::String(value.clone())),
@@ -197,7 +193,12 @@ pub fn evaluate_expression(expr: &Expr, env: &mut Environment) -> Result<EvalVal
         Expr::FunctionCall { callee, arguments } => {
             let function = evaluate_expression(callee, env)?;
             match function {
-                EvalValue::Function { name, params, body } => {
+                EvalValue::Function {
+                    name,
+                    params,
+                    body,
+                    closure,
+                } => {
                     if arguments.len() != params.len() {
                         return Err(LoxError::RuntimeError(anyhow::anyhow!(
                             "Function '{}' expects {} arguments, but got {}",
@@ -210,15 +211,20 @@ pub fn evaluate_expression(expr: &Expr, env: &mut Environment) -> Result<EvalVal
                     if name == "clock" {
                         return Ok(buildin_clock());
                     }
-                    env.push_scope();
+                    let func_env = closure.ok_or_else(|| {
+                        LoxError::RuntimeError(anyhow::anyhow!(
+                            "Function '{}' has no closure environment",
+                            name
+                        ))
+                    })?;
+                    let new_env = func_env.push_scope();
                     let result = (|| {
                         for (param, arg) in params.iter().zip(arguments.iter()) {
                             let arg_value = evaluate_expression(arg, env)?;
-                            env.set(param, arg_value);
+                            new_env.set(param, arg_value);
                         }
-                        evaluate_statement(&body, env)
+                        evaluate_statement(&body, &new_env)
                     })();
-                    env.pop_scope();
                     result.map(|opt| opt.unwrap_or(EvalValue::Nil))
                 }
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
