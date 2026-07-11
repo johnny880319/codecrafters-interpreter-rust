@@ -11,6 +11,7 @@ pub enum EvalValue {
     String(String),
     Bool(bool),
     Nil,
+    Function { name: String },
 }
 
 pub fn evaluate_statement(stmt: &Stmt, env: &mut Environment) -> Result<(), LoxError> {
@@ -166,5 +167,25 @@ pub fn evaluate_expression(expr: &Expr, env: &mut Environment) -> Result<EvalVal
                 ))),
             }
         }
+        Expr::FunctionCall { callee, .. } => {
+            let callee_value = evaluate_expression(callee, env)?;
+            if callee_value
+                == (EvalValue::Function {
+                    name: "clock".to_string(),
+                })
+            {
+                return Ok(buildin_clock());
+            }
+            Err(LoxError::RuntimeError(anyhow::anyhow!(
+                "Unsupported function call"
+            )))
+        }
     }
+}
+
+fn buildin_clock() -> EvalValue {
+    let now = std::time::SystemTime::now();
+    let duration_since_epoch = now.duration_since(std::time::UNIX_EPOCH).unwrap();
+    let seconds = duration_since_epoch.as_secs_f64();
+    EvalValue::Number(seconds)
 }

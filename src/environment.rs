@@ -10,8 +10,15 @@ pub struct Environment {
 
 impl Environment {
     pub fn new() -> Self {
+        let mut scope = HashMap::new();
+        scope.insert(
+            "clock".to_string(),
+            EvalValue::Function {
+                name: "clock".to_string(),
+            },
+        );
         Self {
-            scopes: vec![HashMap::new()],
+            scopes: vec![scope],
         }
     }
 

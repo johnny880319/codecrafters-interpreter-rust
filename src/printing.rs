@@ -54,6 +54,9 @@ pub fn print_parse_results(expr: Expr) {
             print_parse_results(*right);
             print!(")");
         }
+        Expr::FunctionCall { arguments, .. } => {
+            print!("function call with {} arguments", arguments.len());
+        }
     }
 }
 
@@ -78,6 +81,9 @@ pub fn print_evaluate_results(eval_value: EvalValue) {
         }
         EvalValue::Nil => {
             println!("nil");
+        }
+        EvalValue::Function { name: _ } => {
+            println!("(function)");
         }
     }
 }
