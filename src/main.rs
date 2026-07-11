@@ -1,7 +1,7 @@
 mod environment;
 mod error;
 mod evaluate;
-mod parsing;
+mod expression;
 mod printing;
 mod scanning;
 mod statement;
@@ -43,7 +43,7 @@ fn main() {
                 eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
-            let expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
+            let expr = expression::parse_expression(&tokens).unwrap_or_else(|e| {
                 error::handle_error(e);
             });
             printing::print_parse_results(expr);
@@ -53,7 +53,7 @@ fn main() {
                 eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
-            let expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
+            let expr = expression::parse_expression(&tokens).unwrap_or_else(|e| {
                 error::handle_error(e);
             });
 

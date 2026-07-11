@@ -1,6 +1,6 @@
 use crate::environment::Environment;
 use crate::error::LoxError;
-use crate::parsing::Expr;
+use crate::expression::Expr;
 use crate::printing;
 use crate::statement::Stmt;
 use anyhow::Result;
@@ -11,7 +11,11 @@ pub enum EvalValue {
     String(String),
     Bool(bool),
     Nil,
-    Function { name: String },
+    Function {
+        name: String,
+        params: Vec<String>,
+        body: Box<Stmt>,
+    },
 }
 
 pub fn evaluate_statement(stmt: &Stmt, env: &mut Environment) -> Result<(), LoxError> {
@@ -94,6 +98,17 @@ pub fn evaluate_statement(stmt: &Stmt, env: &mut Environment) -> Result<(), LoxE
             env.pop_scope();
             result
         }
+        Stmt::Fun { name, params, body } => {
+            env.set(
+                name,
+                EvalValue::Function {
+                    name: name.clone(),
+                    params: params.clone(),
+                    body: body.clone(),
+                },
+            );
+            Ok(())
+        }
     }
 }
 
@@ -167,18 +182,37 @@ pub fn evaluate_expression(expr: &Expr, env: &mut Environment) -> Result<EvalVal
                 ))),
             }
         }
-        Expr::FunctionCall { callee, .. } => {
-            let callee_value = evaluate_expression(callee, env)?;
-            if callee_value
-                == (EvalValue::Function {
-                    name: "clock".to_string(),
-                })
-            {
-                return Ok(buildin_clock());
+        Expr::FunctionCall { callee, arguments } => {
+            let function = evaluate_expression(callee, env)?;
+            match function {
+                EvalValue::Function { name, params, body } => {
+                    if arguments.len() != params.len() {
+                        return Err(LoxError::RuntimeError(anyhow::anyhow!(
+                            "Function '{}' expects {} arguments, but got {}",
+                            name,
+                            params.len(),
+                            arguments.len()
+                        )));
+                    }
+
+                    if name == "clock" {
+                        return Ok(buildin_clock());
+                    }
+                    env.push_scope();
+                    let result = (|| {
+                        for (param, arg) in params.iter().zip(arguments.iter()) {
+                            let arg_value = evaluate_expression(arg, env)?;
+                            env.set(param, arg_value);
+                        }
+                        evaluate_statement(&body, env)
+                    })();
+                    env.pop_scope();
+                    result.map(|()| EvalValue::Nil)
+                }
+                _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
+                    "Attempted to call a non-function value"
+                ))),
             }
-            Err(LoxError::RuntimeError(anyhow::anyhow!(
-                "Unsupported function call"
-            )))
         }
     }
 }

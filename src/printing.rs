@@ -1,5 +1,5 @@
 use crate::evaluate::EvalValue;
-use crate::parsing::Expr;
+use crate::expression::Expr;
 use crate::scanning::{ScanError, Token};
 
 pub fn print_scan_results(tokens: &[Token], errors: &[ScanError]) {
@@ -82,8 +82,8 @@ pub fn print_evaluate_results(eval_value: EvalValue) {
         EvalValue::Nil => {
             println!("nil");
         }
-        EvalValue::Function { name: _ } => {
-            println!("(function)");
+        EvalValue::Function { name, .. } => {
+            println!("<fn {name}>");
         }
     }
 }

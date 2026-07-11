@@ -1,10 +1,11 @@
 use crate::error::LoxError;
-use crate::parsing;
-use crate::parsing::Expr;
+use crate::expression;
+use crate::expression::Expr;
 use crate::scanning::{Token, TokenType};
 
 use anyhow::Result;
 
+#[derive(PartialEq, Clone)]
 pub enum Stmt {
     Var {
         name: String,
@@ -28,6 +29,11 @@ pub enum Stmt {
         increment: Option<Expr>,
         loop_branch: Box<Self>,
     },
+    Fun {
+        name: String,
+        params: Vec<String>,
+        body: Box<Self>,
+    },
 }
 
 pub fn parse_program(tokens: &[Token]) -> Result<Vec<Stmt>, LoxError> {
@@ -48,9 +54,79 @@ fn parse_declaration(tokens: &[Token], start: usize) -> Result<(Stmt, usize), Lo
     }
 
     match tokens[start].kind {
+        TokenType::Fun => parse_fun_decl(tokens, start),
         TokenType::Var => parse_var_decl(tokens, start),
         _ => parse_statement(tokens, start),
     }
+}
+
+fn parse_fun_decl(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
+    if start + 1 >= tokens.len()
+        || tokens[start].kind != TokenType::Fun
+        || tokens[start + 1].kind != TokenType::Identifier
+    {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Invalid function declaration"
+        )));
+    }
+
+    parse_function(tokens, start + 1)
+}
+
+fn parse_function(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
+    if start + 3 >= tokens.len()
+        || tokens[start].kind != TokenType::Identifier
+        || tokens[start + 1].kind != TokenType::LeftParen
+    {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Invalid function declaration"
+        )));
+    }
+
+    let name = tokens[start].lexeme.clone();
+    let (params, params_end) = parse_parameters(tokens, start + 2)?;
+    if tokens[params_end].kind != TokenType::RightParen {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Function declaration must have parameters enclosed in parentheses"
+        )));
+    }
+    let (body, body_end) = parse_block(tokens, params_end + 1)?;
+    Ok((
+        Stmt::Fun {
+            name,
+            params,
+            body: Box::new(body),
+        },
+        body_end,
+    ))
+}
+
+fn parse_parameters(tokens: &[Token], start: usize) -> Result<(Vec<String>, usize), LoxError> {
+    if tokens[start].kind == TokenType::RightParen {
+        return Ok((Vec::new(), start));
+    }
+
+    let mut params = Vec::new();
+    let mut end = start;
+    while end < tokens.len() {
+        match tokens[end].kind {
+            TokenType::Identifier => {
+                params.push(tokens[end].lexeme.clone());
+                end += 1;
+                if end < tokens.len() && tokens[end].kind == TokenType::Comma {
+                    end += 1; // Skip the comma
+                } else {
+                    break; // No more parameters
+                }
+            }
+            _ => {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Invalid function parameter"
+                )));
+            }
+        }
+    }
+    Ok((params, end))
 }
 
 fn parse_var_decl(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
@@ -72,7 +148,7 @@ fn parse_var_decl(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxEr
         })?;
 
     let initializer = if tokens[start + 2].kind == TokenType::Equal {
-        parsing::parse_expression(&tokens[start + 3..end])?
+        expression::parse_expression(&tokens[start + 3..end])?
     } else if end == start + 2 {
         Expr::Nil
     } else {
@@ -133,7 +209,7 @@ fn parse_print_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), Lox
             ))
         })?;
 
-    let expr = parsing::parse_expression(&tokens[start + 1..end])?;
+    let expr = expression::parse_expression(&tokens[start + 1..end])?;
     Ok((Stmt::Print(expr), end + 1))
 }
 
@@ -144,7 +220,7 @@ fn parse_expr_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxE
         ))
     })?;
 
-    let expr = parsing::parse_expression(&tokens[start..end])?;
+    let expr = expression::parse_expression(&tokens[start..end])?;
     Ok((Stmt::Expr(expr), end + 1))
 }
 
@@ -166,7 +242,7 @@ fn parse_if_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxErr
             ))
         })?;
 
-    let condition = parsing::parse_expression(&tokens[condition_start..condition_end])?;
+    let condition = expression::parse_expression(&tokens[condition_start..condition_end])?;
     let (then_branch, mut end) = parse_statement(tokens, condition_end + 1)?;
 
     let mut else_branch = None;
@@ -203,7 +279,7 @@ fn parse_while_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), Lox
             ))
         })?;
 
-    let condition = parsing::parse_expression(&tokens[condition_start..condition_end])?;
+    let condition = expression::parse_expression(&tokens[condition_start..condition_end])?;
     let (loop_branch, end) = parse_statement(tokens, condition_end + 1)?;
 
     Ok((
@@ -253,7 +329,7 @@ fn parse_for_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxEr
                     "For statement condition must end with a semicolon"
                 ))
             })?;
-        let expr = parsing::parse_expression(&tokens[offset..end])?;
+        let expr = expression::parse_expression(&tokens[offset..end])?;
         offset = end + 1;
         Some(expr)
     };
@@ -270,7 +346,7 @@ fn parse_for_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxEr
                 ))
             },
         )?;
-        let expr = parsing::parse_expression(&tokens[offset..end])?;
+        let expr = expression::parse_expression(&tokens[offset..end])?;
         offset = end + 1;
         Some(expr)
     };

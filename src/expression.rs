@@ -2,6 +2,7 @@ use crate::error::LoxError;
 use crate::scanning::{Token, TokenType};
 use anyhow::Result;
 
+#[derive(PartialEq, Clone)]
 pub enum Expr {
     Number(f64),
     String(String),

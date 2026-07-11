@@ -1,5 +1,6 @@
 use crate::error::LoxError;
 use crate::evaluate::EvalValue;
+use crate::statement::Stmt;
 use anyhow::Result;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -15,6 +16,8 @@ impl Environment {
             "clock".to_string(),
             EvalValue::Function {
                 name: "clock".to_string(),
+                params: vec![],
+                body: Box::new(Stmt::Block(vec![])),
             },
         );
         Self {
