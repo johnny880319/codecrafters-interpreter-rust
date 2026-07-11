@@ -13,6 +13,7 @@ pub enum Stmt {
     },
     Expr(Expr),
     Print(Expr),
+    Return(Expr),
     Block(Vec<Self>),
     If {
         condition: Expr,
@@ -173,6 +174,7 @@ fn parse_statement(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxE
         TokenType::If => parse_if_stmt(tokens, start),
         TokenType::While => parse_while_stmt(tokens, start),
         TokenType::For => parse_for_stmt(tokens, start),
+        TokenType::Return => parse_return_stmt(tokens, start),
         _ => parse_expr_stmt(tokens, start),
     }
 }
@@ -362,6 +364,29 @@ fn parse_for_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxEr
         },
         end,
     ))
+}
+
+fn parse_return_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
+    if start >= tokens.len() || tokens[start].kind != TokenType::Return {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Expected 'return' keyword"
+        )));
+    }
+
+    let end =
+        find_leftmost_operator(tokens, start + 1, &[TokenType::Semicolon]).ok_or_else(|| {
+            LoxError::CompileError(anyhow::anyhow!(
+                "Return statement must end with a semicolon"
+            ))
+        })?;
+
+    let expr = if end == start + 1 {
+        Expr::Nil
+    } else {
+        expression::parse_expression(&tokens[start + 1..end])?
+    };
+
+    Ok((Stmt::Return(expr), end + 1))
 }
 
 fn parse_declarations(tokens: &[Token], mut start: usize) -> Result<(Vec<Stmt>, usize), LoxError> {
