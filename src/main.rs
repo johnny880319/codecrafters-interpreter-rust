@@ -3,15 +3,13 @@ mod error;
 mod evaluate;
 mod parsing;
 mod printing;
-mod running;
 mod scanning;
+mod statement;
 
 use std::env;
 use std::fs;
 
 use crate::environment::Environment;
-use crate::evaluate::EvalValue;
-use crate::parsing::Expr;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -47,7 +45,6 @@ fn main() {
             });
             let expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
                 error::handle_error(e);
-                Expr::Nil
             });
             printing::print_parse_results(expr);
         }
@@ -58,13 +55,11 @@ fn main() {
             });
             let expr = parsing::parse_expression(&tokens).unwrap_or_else(|e| {
                 error::handle_error(e);
-                Expr::Nil
             });
 
-            let eval_value = evaluate::evaluate_expression(expr, &mut Environment::new())
+            let eval_value = evaluate::evaluate_expression(&expr, &mut Environment::new())
                 .unwrap_or_else(|e| {
                     error::handle_error(e);
-                    EvalValue::Nil
                 });
             printing::print_evaluate_results(eval_value);
         }
@@ -73,9 +68,15 @@ fn main() {
                 eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
-            running::run_program(&tokens, &mut Environment::new()).unwrap_or_else(|e| {
+            let stmts = statement::parse_program(&tokens).unwrap_or_else(|e| {
                 error::handle_error(e);
             });
+            let env = &mut Environment::new();
+            for stmt in stmts {
+                evaluate::evaluate_statement(&stmt, env).unwrap_or_else(|e| {
+                    error::handle_error(e);
+                });
+            }
         }
         _ => {
             eprintln!("Unknown command: {command}");

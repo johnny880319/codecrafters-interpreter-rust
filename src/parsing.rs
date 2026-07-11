@@ -49,8 +49,16 @@ fn parse_assignment(tokens: &[Token]) -> Result<Expr, LoxError> {
             right: Box::new(value_expr),
         })
     } else {
-        parse_equality(tokens)
+        parse_logic_or(tokens)
     }
+}
+
+fn parse_logic_or(tokens: &[Token]) -> Result<Expr, LoxError> {
+    handle_binary(tokens, &[TokenType::Or], parse_logic_and)
+}
+
+fn parse_logic_and(tokens: &[Token]) -> Result<Expr, LoxError> {
+    handle_binary(tokens, &[TokenType::And], parse_equality)
 }
 
 fn parse_equality(tokens: &[Token]) -> Result<Expr, LoxError> {
