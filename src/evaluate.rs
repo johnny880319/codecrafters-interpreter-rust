@@ -16,11 +16,7 @@ pub enum EvalValue {
 pub fn evaluate_statement(stmt: &Stmt, env: &mut Environment) -> Result<(), LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
-            let val = if let Some(initializer) = initializer {
-                evaluate_expression(initializer, env)?
-            } else {
-                EvalValue::Nil
-            };
+            let val = evaluate_expression(initializer, env)?;
             env.set(name, val);
             Ok(())
         }
@@ -37,8 +33,7 @@ pub fn evaluate_statement(stmt: &Stmt, env: &mut Environment) -> Result<(), LoxE
             let mut err = None;
             env.push_scope();
             for stmt in stmts {
-                let result = evaluate_statement(stmt, env);
-                if let Err(e) = result {
+                if let Err(e) = evaluate_statement(stmt, env) {
                     err = Some(e);
                     break;
                 }
@@ -132,15 +127,16 @@ pub fn evaluate_expression(expr: &Expr, env: &mut Environment) -> Result<EvalVal
                         "Invalid assignment target"
                     )));
                 }
-                "or" | "and" => match (evaluate_expression(left, env)?, operator.as_str()) {
-                    (EvalValue::Bool(false) | EvalValue::Nil, "or") => {
+                "or" => match evaluate_expression(left, env)? {
+                    EvalValue::Bool(false) | EvalValue::Nil => {
                         return evaluate_expression(right, env);
                     }
-                    (eval_left, "or") => return Ok(eval_left),
-                    (EvalValue::Bool(false), "and") => return Ok(EvalValue::Bool(false)),
-                    (EvalValue::Nil, "and") => return Ok(EvalValue::Nil),
-                    (_, "and") => return evaluate_expression(right, env),
-                    _ => {}
+                    eval_left => return Ok(eval_left),
+                },
+                "and" => match evaluate_expression(left, env)? {
+                    EvalValue::Bool(false) => return Ok(EvalValue::Bool(false)),
+                    EvalValue::Nil => return Ok(EvalValue::Nil),
+                    _ => return evaluate_expression(right, env),
                 },
                 _ => {}
             }

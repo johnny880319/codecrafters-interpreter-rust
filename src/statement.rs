@@ -8,7 +8,7 @@ use anyhow::Result;
 pub enum Stmt {
     Var {
         name: String,
-        initializer: Option<Expr>,
+        initializer: Expr,
     },
     Expr(Expr),
     Print(Expr),
@@ -81,13 +81,7 @@ fn parse_var_decl(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxEr
         )));
     };
 
-    Ok((
-        Stmt::Var {
-            name,
-            initializer: Some(initializer),
-        },
-        end + 1,
-    ))
+    Ok((Stmt::Var { name, initializer }, end + 1))
 }
 
 fn parse_statement(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
