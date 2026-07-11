@@ -115,20 +115,32 @@ fn parse_unary(tokens: &[Token]) -> Result<Expr, LoxError> {
 }
 
 fn parse_call(tokens: &[Token]) -> Result<Expr, LoxError> {
-    let mut r = tokens.len();
-    for (offset, token) in tokens.iter().enumerate() {
-        if token.kind == TokenType::LeftParen {
-            r = offset;
-            break;
+    if tokens.is_empty() {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "No tokens to parse"
+        )));
+    }
+
+    let (mut callee, mut l) = if tokens[0].kind == TokenType::LeftParen {
+        let mut parentheses_depth = 0;
+        let mut r = 0;
+        while r < tokens.len() {
+            match tokens[r].kind {
+                TokenType::LeftParen => parentheses_depth += 1,
+                TokenType::RightParen => parentheses_depth -= 1,
+                _ => {}
+            }
+            r += 1;
+            if parentheses_depth == 0 {
+                break;
+            }
         }
-    }
+        (parse_primary(&tokens[..r])?, r)
+    } else {
+        (parse_primary(&tokens[0..1])?, 1)
+    };
 
-    if r == 0 || r == tokens.len() {
-        return parse_primary(tokens);
-    }
-
-    let mut l = r;
-    let mut callee = parse_primary(&tokens[..r])?;
+    let mut r = l;
     let mut parentheses_depth = 0;
     while r < tokens.len() {
         match tokens[r].kind {
