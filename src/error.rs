@@ -5,7 +5,7 @@ pub enum LoxError {
     RuntimeError(Error),
 }
 
-pub fn handle_error(error: LoxError) {
+pub fn handle_error(error: LoxError) -> ! {
     match error {
         LoxError::CompileError(e) => {
             eprintln!("Parse Error: {e}");
