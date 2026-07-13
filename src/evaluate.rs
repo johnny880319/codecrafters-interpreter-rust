@@ -40,15 +40,14 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
             Ok(Some(val))
         }
         Stmt::Block(stmts) => {
-            let new_env = env.clone().push_scope();
-            (|| {
-                for stmt in stmts {
-                    if let Some(val) = evaluate_statement(stmt, &new_env)? {
-                        return Ok(Some(val));
-                    }
+            let new_env = env.push_scope();
+
+            for stmt in stmts {
+                if let Some(val) = evaluate_statement(stmt, &new_env)? {
+                    return Ok(Some(val));
                 }
-                Ok(None)
-            })()
+            }
+            Ok(None)
         }
         Stmt::If {
             condition,
@@ -84,25 +83,24 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
             increment,
             loop_branch,
         } => {
-            let new_env = env.clone().push_scope();
-            (|| {
-                if let Some(initializer) = initializer {
-                    evaluate_statement(initializer, &new_env)?;
-                }
-                loop {
-                    if let Some(condition) = condition {
-                        let cond_val = evaluate_expression(condition, &new_env)?;
-                        match cond_val {
-                            EvalValue::Bool(false) | EvalValue::Nil => return Ok(None),
-                            _ => {}
-                        }
-                    }
-                    evaluate_statement(loop_branch, &new_env)?;
-                    if let Some(increment) = increment {
-                        evaluate_expression(increment, &new_env)?;
+            let new_env = env.push_scope();
+
+            if let Some(initializer) = initializer {
+                evaluate_statement(initializer, &new_env)?;
+            }
+            loop {
+                if let Some(condition) = condition {
+                    let cond_val = evaluate_expression(condition, &new_env)?;
+                    match cond_val {
+                        EvalValue::Bool(false) | EvalValue::Nil => return Ok(None),
+                        _ => {}
                     }
                 }
-            })()
+                evaluate_statement(loop_branch, &new_env)?;
+                if let Some(increment) = increment {
+                    evaluate_expression(increment, &new_env)?;
+                }
+            }
         }
         Stmt::Fun { name, params, body } => {
             env.set(
@@ -218,14 +216,11 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                         ))
                     })?;
                     let new_env = func_env.push_scope();
-                    let result = (|| {
-                        for (param, arg) in params.iter().zip(arguments.iter()) {
-                            let arg_value = evaluate_expression(arg, env)?;
-                            new_env.set(param, arg_value);
-                        }
-                        evaluate_statement(&body, &new_env)
-                    })();
-                    result.map(|opt| opt.unwrap_or(EvalValue::Nil))
+                    for (param, arg) in params.iter().zip(arguments.iter()) {
+                        let arg_value = evaluate_expression(arg, env)?;
+                        new_env.set(param, arg_value);
+                    }
+                    evaluate_statement(&body, &new_env).map(|opt| opt.unwrap_or(EvalValue::Nil))
                 }
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
                     "Attempted to call a non-function value"

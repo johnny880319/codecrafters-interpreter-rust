@@ -34,11 +34,11 @@ impl Environment {
         }))
     }
 
-    pub fn push_scope(self) -> Self {
+    pub fn push_scope(&self) -> Self {
         let scope = HashMap::new();
         Self(Rc::new(EnvironmentInner {
             vars: RefCell::new(scope),
-            parent: Some(self),
+            parent: Some(self.clone()),
         }))
     }
 
