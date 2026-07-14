@@ -1,16 +1,14 @@
 use crate::error::LoxError;
 use crate::evaluate::EvalValue;
-use crate::statement::Stmt;
 use anyhow::Result;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::rc::Rc;
 
-#[derive(PartialEq, Clone)]
+#[derive(Clone)]
 pub struct Environment(Rc<EnvironmentInner>);
 
-#[derive(PartialEq)]
 struct EnvironmentInner {
     vars: RefCell<HashMap<String, EvalValue>>,
     parent: Option<Environment>,
@@ -21,11 +19,9 @@ impl Environment {
         let mut scope = HashMap::new();
         scope.insert(
             "clock".to_string(),
-            EvalValue::Function {
+            EvalValue::NativeFunction {
                 name: "clock".to_string(),
-                params: vec![],
-                body: Box::new(Stmt::Block(vec![])),
-                closure: None,
+                func: buildin_clock,
             },
         );
         Self(Rc::new(EnvironmentInner {
@@ -72,4 +68,16 @@ impl Environment {
             name
         )))
     }
+}
+
+fn buildin_clock(args: &[EvalValue]) -> Result<EvalValue, LoxError> {
+    if !args.is_empty() {
+        return Err(LoxError::RuntimeError(anyhow::anyhow!(
+            "clock() takes no arguments"
+        )));
+    }
+    let now = std::time::SystemTime::now();
+    let duration_since_epoch = now.duration_since(std::time::UNIX_EPOCH).unwrap();
+    let seconds = duration_since_epoch.as_secs_f64();
+    Ok(EvalValue::Number(seconds))
 }

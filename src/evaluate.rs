@@ -5,7 +5,7 @@ use crate::printing;
 use crate::statement::Stmt;
 use anyhow::Result;
 
-#[derive(PartialEq, Clone)]
+#[derive(Clone)]
 pub enum EvalValue {
     Number(f64),
     String(String),
@@ -15,8 +15,24 @@ pub enum EvalValue {
         name: String,
         params: Vec<String>,
         body: Box<Stmt>,
-        closure: Option<Environment>,
+        closure: Environment,
     },
+    NativeFunction {
+        name: String,
+        func: fn(&[Self]) -> Result<Self, LoxError>,
+    },
+}
+
+impl PartialEq for EvalValue {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Number(a), Self::Number(b)) => a == b,
+            (Self::String(a), Self::String(b)) => a == b,
+            (Self::Bool(a), Self::Bool(b)) => a == b,
+            (Self::Nil, Self::Nil) => true,
+            _ => false,
+        }
+    }
 }
 
 pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalValue>, LoxError> {
@@ -96,7 +112,9 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
                         _ => {}
                     }
                 }
-                evaluate_statement(loop_branch, &new_env)?;
+                if let Some(val) = evaluate_statement(loop_branch, &new_env)? {
+                    return Ok(Some(val));
+                }
                 if let Some(increment) = increment {
                     evaluate_expression(increment, &new_env)?;
                 }
@@ -109,7 +127,7 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
                     name: name.clone(),
                     params: params.clone(),
                     body: body.clone(),
-                    closure: Some(env.clone()),
+                    closure: env.clone(),
                 },
             );
             Ok(None)
@@ -205,34 +223,23 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                             arguments.len()
                         )));
                     }
-
-                    if name == "clock" {
-                        return Ok(buildin_clock());
-                    }
-                    let func_env = closure.ok_or_else(|| {
-                        LoxError::RuntimeError(anyhow::anyhow!(
-                            "Function '{}' has no closure environment",
-                            name
-                        ))
-                    })?;
-                    let new_env = func_env.push_scope();
+                    let new_env = closure.push_scope();
                     for (param, arg) in params.iter().zip(arguments.iter()) {
                         let arg_value = evaluate_expression(arg, env)?;
                         new_env.set(param, arg_value);
                     }
                     evaluate_statement(&body, &new_env).map(|opt| opt.unwrap_or(EvalValue::Nil))
                 }
+                EvalValue::NativeFunction { func, .. } => func(
+                    &arguments
+                        .iter()
+                        .map(|arg| evaluate_expression(arg, env))
+                        .collect::<Result<Vec<_>, _>>()?,
+                ),
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
                     "Attempted to call a non-function value"
                 ))),
             }
         }
     }
-}
-
-fn buildin_clock() -> EvalValue {
-    let now = std::time::SystemTime::now();
-    let duration_since_epoch = now.duration_since(std::time::UNIX_EPOCH).unwrap();
-    let seconds = duration_since_epoch.as_secs_f64();
-    EvalValue::Number(seconds)
 }
