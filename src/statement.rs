@@ -5,7 +5,7 @@ use crate::scanning::{Token, TokenType};
 
 use anyhow::Result;
 
-#[derive(PartialEq, Clone)]
+#[derive(PartialEq, Clone, Debug)]
 pub enum Stmt {
     Var {
         name: String,
@@ -37,6 +37,9 @@ pub enum Stmt {
     },
 }
 
+/// # Errors
+///
+/// Will return `Err` if the tokens do not form a valid program.
 pub fn parse_program(tokens: &[Token]) -> Result<Vec<Stmt>, LoxError> {
     let (stmts, end) = parse_declarations(tokens, 0)?;
     if end > tokens.len() || tokens[end - 1].kind != TokenType::Eof {

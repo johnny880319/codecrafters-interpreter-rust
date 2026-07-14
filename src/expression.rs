@@ -2,7 +2,7 @@ use crate::error::LoxError;
 use crate::scanning::{Token, TokenType};
 use anyhow::Result;
 
-#[derive(PartialEq, Clone)]
+#[derive(PartialEq, Clone, Debug)]
 pub enum Expr {
     Number(f64),
     String(String),
@@ -25,6 +25,9 @@ pub enum Expr {
     },
 }
 
+/// # Errors
+///
+/// Will return `Err` if the tokens do not form a valid expression.
 pub fn parse_expression(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
         return Err(LoxError::CompileError(anyhow::anyhow!(

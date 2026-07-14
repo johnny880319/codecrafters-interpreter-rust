@@ -6,15 +6,17 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::rc::Rc;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Environment(Rc<EnvironmentInner>);
 
+#[derive(Debug)]
 struct EnvironmentInner {
     vars: RefCell<HashMap<String, EvalValue>>,
     parent: Option<Environment>,
 }
 
 impl Environment {
+    #[must_use]
     pub fn new() -> Self {
         let mut scope = HashMap::new();
         scope.insert(
@@ -30,6 +32,7 @@ impl Environment {
         }))
     }
 
+    #[must_use]
     pub fn push_scope(&self) -> Self {
         let scope = HashMap::new();
         Self(Rc::new(EnvironmentInner {
@@ -38,6 +41,9 @@ impl Environment {
         }))
     }
 
+    /// # Errors
+    ///
+    /// Will return `Err` if the variable is not defined in the current scope or any parent scope.
     pub fn get(&self, name: &str) -> Result<EvalValue, LoxError> {
         if let Some(value) = self.0.vars.borrow().get(name) {
             return Ok(value.clone());
@@ -55,6 +61,9 @@ impl Environment {
         self.0.vars.borrow_mut().insert(name.to_string(), value);
     }
 
+    /// # Errors
+    ///
+    /// Will return `Err` if the variable is not defined in the current scope or any parent scope.
     pub fn assign(&self, name: &str, value: EvalValue) -> Result<(), LoxError> {
         if let Entry::Occupied(mut e) = self.0.vars.borrow_mut().entry(name.to_string()) {
             e.insert(value);
@@ -67,6 +76,12 @@ impl Environment {
             "Undefined variable '{}'",
             name
         )))
+    }
+}
+
+impl Default for Environment {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

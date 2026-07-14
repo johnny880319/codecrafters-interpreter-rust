@@ -1,20 +1,16 @@
-mod environment;
-mod error;
-mod evaluate;
-mod expression;
-mod printing;
-mod scanning;
-mod statement;
+use codecrafters_interpreter::{
+    environment, error, evaluate, expression, printing, scanning, statement,
+};
 
 use std::env;
 use std::fs;
 
-use crate::environment::Environment;
+use environment::Environment;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 3 {
-        eprintln!("Usage: {} tokenize <filename>", args[0]);
+        eprintln!("Usage: {} <command> <filename>", args[0]);
         return;
     }
 

@@ -5,7 +5,7 @@ use crate::printing;
 use crate::statement::Stmt;
 use anyhow::Result;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum EvalValue {
     Number(f64),
     String(String),
@@ -35,6 +35,9 @@ impl PartialEq for EvalValue {
     }
 }
 
+/// # Errors
+///
+/// Will return `Err` if the statement cannot be evaluated.
 pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalValue>, LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
@@ -135,6 +138,9 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
     }
 }
 
+/// # Errors
+///
+/// Will return `Err` if the expression cannot be evaluated.
 #[allow(clippy::too_many_lines)]
 pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, LoxError> {
     match expr {
