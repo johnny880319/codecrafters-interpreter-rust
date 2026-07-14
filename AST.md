@@ -3,15 +3,19 @@
 | | | |
 |---|---|---|
 | **program** | &rarr; | **declaration*** **EOF** |
-| **declaration** | &rarr; | **varDecl** \| **statement** |
+| **declaration** | &rarr; | **funDecl** \| **varDecl** \| **statement** |
+| **funDecl** | &rarr; | `"fun"` **function** |
+| **function** | &rarr; | **IDENTIFIER** `"("` **parameters**? `")"` **block** |
+| **parameters** | &rarr; | **IDENTIFIER** ( `","` **IDENTIFIER** )* |
 | **varDecl** | &rarr; | `"var"` **IDENTIFIER** ( `"="` **expression** )? `";"` |
-| **statement** | &rarr; | **exprStmt** \| **printStmt** \| **block** \| **ifStmt** \| **whileStmt** \| **forStmt** |
+| **statement** | &rarr; | **exprStmt** \| **forStmt** \| **ifStmt** \| **printStmt** \| **returnStmt** \| **whileStmt** \| **block** |
 | **exprStmt** | &rarr; | **expression** `";"` |
-| **printStmt** | &rarr; | `"print"` **expression** `";"` |
-| **block** | &rarr; | `"{"` **declaration*** `"}"` |
-| **ifStmt** | &rarr; | `"if"` `"("` **expression** `")"` **statement** ( `"else"` **statement** )? |
-| **whileStmt** | &rarr; | `"while"` `"("` **expression** `")"` **statement** |
 | **forStmt** | &rarr; | `"for"` `"("` ( **varDecl** \| **exprStmt** \| `";"` ) **expression**? `";"` **expression**? `")"` **statement** |
+| **ifStmt** | &rarr; | `"if"` `"("` **expression** `")"` **statement** ( `"else"` **statement** )? |
+| **printStmt** | &rarr; | `"print"` **expression** `";"` |
+| **returnStmt** | &rarr; | `"return"` **expression**? `";"` |
+| **whileStmt** | &rarr; | `"while"` `"("` **expression** `")"` **statement** |
+| **block** | &rarr; | `"{"` **declaration*** `"}"` |
 
 
 ---
@@ -28,5 +32,7 @@
 | **comparison** | &rarr; | **term** ( ( `">"` \| `">="` \| `"<"` \| `"<="` ) **term** )* |
 | **term** | &rarr; | **factor** ( ( `"-"` \| `"+"` ) **factor** )* |
 | **factor** | &rarr; | **unary** ( ( `"/"` \| `"*"` ) **unary** )* |
-| **unary** | &rarr; | ( `"!"` \| `"-"` ) **unary** \| **primary** |
+| **unary** | &rarr; | ( `"!"` \| `"-"` ) **unary** \| **call** |
+| **call** | &rarr; | **primary** ( `"("` **arguments**? `")"` )* |
 | **primary**  | &rarr; | **NUMBER** \| **STRING** \| `"true"` \| `"false"` \| `"nil"` \| `"("` **expression** `")"` \| **IDENTIFIER** |
+| **arguments** | &rarr; | **expression** ( `","` **expression** )* |

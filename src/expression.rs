@@ -2,6 +2,7 @@ use crate::error::LoxError;
 use crate::scanning::{Token, TokenType};
 use anyhow::Result;
 
+#[derive(PartialEq, Clone)]
 pub enum Expr {
     Number(f64),
     String(String),
@@ -17,6 +18,10 @@ pub enum Expr {
         operator: String,
         left: Box<Self>,
         right: Box<Self>,
+    },
+    FunctionCall {
+        callee: Box<Self>,
+        arguments: Vec<Self>,
     },
 }
 
@@ -105,8 +110,66 @@ fn parse_unary(tokens: &[Token]) -> Result<Expr, LoxError> {
                 right: Box::new(child_node),
             })
         }
-        _ => parse_primary(tokens),
+        _ => parse_call(tokens),
     }
+}
+
+fn parse_call(tokens: &[Token]) -> Result<Expr, LoxError> {
+    if tokens.is_empty() {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "No tokens to parse"
+        )));
+    }
+
+    let (mut callee, mut l) = if tokens[0].kind == TokenType::LeftParen {
+        let mut parentheses_depth = 0;
+        let mut r = 0;
+        while r < tokens.len() {
+            match tokens[r].kind {
+                TokenType::LeftParen => parentheses_depth += 1,
+                TokenType::RightParen => parentheses_depth -= 1,
+                _ => {}
+            }
+            r += 1;
+            if parentheses_depth == 0 {
+                break;
+            }
+        }
+        (parse_primary(&tokens[..r])?, r)
+    } else {
+        (parse_primary(&tokens[0..1])?, 1)
+    };
+
+    let mut r = l;
+    let mut parentheses_depth = 0;
+    while r < tokens.len() {
+        match tokens[r].kind {
+            TokenType::LeftParen => parentheses_depth += 1,
+            TokenType::RightParen => parentheses_depth -= 1,
+            _ => {}
+        }
+        if tokens[r].kind == TokenType::RightParen && parentheses_depth == 0 {
+            let args = parse_arguments(&tokens[l + 1..r])?;
+            callee = Expr::FunctionCall {
+                callee: Box::new(callee),
+                arguments: args,
+            };
+            l = r + 1;
+            if l < tokens.len() && tokens[l].kind != TokenType::LeftParen {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Expected '(' after callee in function call, found: {:?}",
+                    tokens[l]
+                )));
+            }
+        }
+        r += 1;
+    }
+    if parentheses_depth != 0 {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Mismatched parentheses in function call"
+        )));
+    }
+    Ok(callee)
 }
 
 fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
@@ -153,6 +216,28 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
             tokens
         ))),
     }
+}
+
+fn parse_arguments(tokens: &[Token]) -> Result<Vec<Expr>, LoxError> {
+    let mut args = Vec::new();
+    let mut l = 0;
+    let mut parentheses_depth = 0;
+
+    for (r, token) in tokens.iter().enumerate() {
+        match token.kind {
+            TokenType::LeftParen => parentheses_depth += 1,
+            TokenType::RightParen => parentheses_depth -= 1,
+            TokenType::Comma if parentheses_depth == 0 => {
+                args.push(parse_expression(&tokens[l..r])?);
+                l = r + 1;
+            }
+            _ => {}
+        }
+    }
+    if l < tokens.len() {
+        args.push(parse_expression(&tokens[l..])?);
+    }
+    Ok(args)
 }
 
 fn handle_binary(
