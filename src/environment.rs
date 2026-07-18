@@ -44,17 +44,24 @@ impl Environment {
     /// # Errors
     ///
     /// Will return `Err` if the variable is not defined in the current scope or any parent scope.
-    pub fn get(&self, name: &str) -> Result<EvalValue, LoxError> {
+    pub fn get(&self, name: &str, depth: usize) -> Result<EvalValue, LoxError> {
+        if depth > 0 {
+            return self
+                .0
+                .parent
+                .as_ref()
+                .ok_or_else(|| {
+                    LoxError::RuntimeError(anyhow::anyhow!("Undefined variable '{}'", name))
+                })?
+                .get(name, depth - 1);
+        }
         if let Some(value) = self.0.vars.borrow().get(name) {
             return Ok(value.clone());
         }
-        self.0
-            .parent
-            .as_ref()
-            .ok_or_else(|| {
-                LoxError::RuntimeError(anyhow::anyhow!("Undefined variable '{}'", name))
-            })?
-            .get(name)
+        Err(LoxError::RuntimeError(anyhow::anyhow!(
+            "Undefined variable '{}'",
+            name
+        )))
     }
 
     pub fn set(&self, name: &str, value: EvalValue) {
@@ -64,13 +71,20 @@ impl Environment {
     /// # Errors
     ///
     /// Will return `Err` if the variable is not defined in the current scope or any parent scope.
-    pub fn assign(&self, name: &str, value: EvalValue) -> Result<(), LoxError> {
+    pub fn assign(&self, name: &str, value: EvalValue, depth: usize) -> Result<(), LoxError> {
+        if depth > 0 {
+            return self
+                .0
+                .parent
+                .as_ref()
+                .ok_or_else(|| {
+                    LoxError::RuntimeError(anyhow::anyhow!("Undefined variable '{}'", name))
+                })?
+                .assign(name, value, depth - 1);
+        }
         if let Entry::Occupied(mut e) = self.0.vars.borrow_mut().entry(name.to_string()) {
             e.insert(value);
             return Ok(());
-        }
-        if let Some(parent) = &self.0.parent {
-            return parent.assign(name, value);
         }
         Err(LoxError::RuntimeError(anyhow::anyhow!(
             "Undefined variable '{}'",

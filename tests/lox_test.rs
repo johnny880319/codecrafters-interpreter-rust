@@ -1,6 +1,7 @@
 use codecrafters_interpreter::environment::Environment;
 use codecrafters_interpreter::error;
 use codecrafters_interpreter::evaluate::{self, EvalValue, evaluate_expression};
+use codecrafters_interpreter::resolve;
 use codecrafters_interpreter::scanning;
 use codecrafters_interpreter::statement::{self, Stmt};
 
@@ -9,11 +10,18 @@ fn eval(source: &str) -> EvalValue {
         eprintln!("Failed to scan tokens: {e}");
         (Vec::new(), Vec::new())
     });
-    let stmts = statement::parse_program(&tokens).unwrap_or_else(|e| {
+    let mut stmts = statement::parse_program(&tokens).unwrap_or_else(|e| {
         error::handle_error(e);
     });
-    let env = &mut Environment::new();
 
+    let resolver = &mut resolve::Resolver::new();
+    for stmt in &mut stmts {
+        resolve::resolve_statement(stmt, resolver).unwrap_or_else(|e| {
+            error::handle_error(e);
+        });
+    }
+
+    let env = &mut Environment::new();
     let (last, init) = stmts.split_last().unwrap();
     for stmt in init {
         let _ = evaluate::evaluate_statement(stmt, env);
@@ -29,7 +37,6 @@ fn closure_captures_mutation() {
     assert_eq!(
         eval(
             r"
-var a = 0;
 fun f() {
     var a = 0;
     {

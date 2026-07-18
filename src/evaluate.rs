@@ -148,7 +148,7 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
         Expr::String(value) => Ok(EvalValue::String(value.clone())),
         Expr::Bool(value) => Ok(EvalValue::Bool(*value)),
         Expr::Nil => Ok(EvalValue::Nil),
-        Expr::Identifier(value) => env.get(value),
+        Expr::Identifier(value, depth) => env.get(value, *depth),
         Expr::Group(inner) => evaluate_expression(inner, env),
         Expr::Unary { operator, right } => {
             let evaluated_right = evaluate_expression(right, env)?;
@@ -169,9 +169,9 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
         } => {
             match operator.as_str() {
                 "=" => {
-                    if let Expr::Identifier(identifier) = &**left {
+                    if let Expr::Identifier(identifier, depth) = &**left {
                         let evaluated_right = evaluate_expression(right, env)?;
-                        env.assign(identifier, evaluated_right.clone())?;
+                        env.assign(identifier, evaluated_right.clone(), *depth)?;
                         return Ok(evaluated_right);
                     }
                     return Err(LoxError::RuntimeError(anyhow::anyhow!(

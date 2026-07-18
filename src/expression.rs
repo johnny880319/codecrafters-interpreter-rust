@@ -6,7 +6,7 @@ use anyhow::Result;
 pub enum Expr {
     Number(f64),
     String(String),
-    Identifier(String),
+    Identifier(String, usize),
     Bool(bool),
     Nil,
     Group(Box<Self>),
@@ -53,7 +53,7 @@ fn parse_assignment(tokens: &[Token]) -> Result<Expr, LoxError> {
         let value_expr = parse_assignment(&tokens[2..])?;
         Ok(Expr::Binary {
             operator: "=".to_string(),
-            left: Box::new(Expr::Identifier(identifier)),
+            left: Box::new(Expr::Identifier(identifier, 0)),
             right: Box::new(value_expr),
         })
     } else {
@@ -209,7 +209,7 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
         }
         TokenType::Identifier => {
             let name = tokens[0].lexeme.clone();
-            Ok(Expr::Identifier(name))
+            Ok(Expr::Identifier(name, 0))
         }
         TokenType::True => Ok(Expr::Bool(true)),
         TokenType::False => Ok(Expr::Bool(false)),
