@@ -68,3 +68,27 @@ f();
         EvalValue::String("abc".to_string())
     );
 }
+
+#[test]
+fn recursive_functions() {
+    assert_eq!(
+        eval(
+            r"
+
+fun isEven(n) {
+    if (n == 0) return true;
+    return isOdd(n - 1);
+}
+
+fun isOdd(n) {
+    if (n == 0) return false;
+    return isEven(n - 1);
+}
+
+isEven(3);
+
+            "
+        ),
+        EvalValue::Bool(false)
+    );
+}

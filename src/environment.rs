@@ -58,10 +58,14 @@ impl Environment {
         if let Some(value) = self.0.vars.borrow().get(name) {
             return Ok(value.clone());
         }
-        Err(LoxError::RuntimeError(anyhow::anyhow!(
-            "Undefined variable '{}'",
-            name
-        )))
+        return self
+            .0
+            .parent
+            .as_ref()
+            .ok_or_else(|| {
+                LoxError::RuntimeError(anyhow::anyhow!("Undefined variable '{}'", name))
+            })?
+            .get(name, 0);
     }
 
     pub fn set(&self, name: &str, value: EvalValue) {
@@ -86,10 +90,14 @@ impl Environment {
             e.insert(value);
             return Ok(());
         }
-        Err(LoxError::RuntimeError(anyhow::anyhow!(
-            "Undefined variable '{}'",
-            name
-        )))
+        return self
+            .0
+            .parent
+            .as_ref()
+            .ok_or_else(|| {
+                LoxError::RuntimeError(anyhow::anyhow!("Undefined variable '{}'", name))
+            })?
+            .assign(name, value, depth - 1);
     }
 }
 

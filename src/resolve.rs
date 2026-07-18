@@ -135,7 +135,6 @@ fn resolve_expression(expr: &mut Expr, resolver: &mut Resolver) -> Result<(), Lo
                     return Ok(());
                 }
             }
-            *depth = resolver.scopes.len();
         }
         Expr::Group(inner) => resolve_expression(inner, resolver)?,
         Expr::Unary { right, .. } => resolve_expression(right, resolver)?,
