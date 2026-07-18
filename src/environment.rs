@@ -45,17 +45,9 @@ impl Environment {
     ///
     /// Will return `Err` if the variable is not defined in the current scope or any parent scope.
     pub fn get(&self, name: &str, depth: usize) -> Result<EvalValue, LoxError> {
-        if depth > 0 {
-            return self
-                .0
-                .parent
-                .as_ref()
-                .ok_or_else(|| {
-                    LoxError::RuntimeError(anyhow::anyhow!("Undefined variable '{}'", name))
-                })?
-                .get(name, depth - 1);
-        }
-        if let Some(value) = self.0.vars.borrow().get(name) {
+        if depth == 0
+            && let Some(value) = self.0.vars.borrow().get(name)
+        {
             return Ok(value.clone());
         }
         return self
@@ -65,7 +57,7 @@ impl Environment {
             .ok_or_else(|| {
                 LoxError::RuntimeError(anyhow::anyhow!("Undefined variable '{}'", name))
             })?
-            .get(name, 0);
+            .get(name, depth.saturating_sub(1));
     }
 
     pub fn set(&self, name: &str, value: EvalValue) {
@@ -76,17 +68,9 @@ impl Environment {
     ///
     /// Will return `Err` if the variable is not defined in the current scope or any parent scope.
     pub fn assign(&self, name: &str, value: EvalValue, depth: usize) -> Result<(), LoxError> {
-        if depth > 0 {
-            return self
-                .0
-                .parent
-                .as_ref()
-                .ok_or_else(|| {
-                    LoxError::RuntimeError(anyhow::anyhow!("Undefined variable '{}'", name))
-                })?
-                .assign(name, value, depth - 1);
-        }
-        if let Entry::Occupied(mut e) = self.0.vars.borrow_mut().entry(name.to_string()) {
+        if depth == 0
+            && let Entry::Occupied(mut e) = self.0.vars.borrow_mut().entry(name.to_string())
+        {
             e.insert(value);
             return Ok(());
         }
@@ -97,7 +81,7 @@ impl Environment {
             .ok_or_else(|| {
                 LoxError::RuntimeError(anyhow::anyhow!("Undefined variable '{}'", name))
             })?
-            .assign(name, value, depth - 1);
+            .assign(name, value, depth.saturating_sub(1));
     }
 }
 
