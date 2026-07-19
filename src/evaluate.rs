@@ -4,6 +4,9 @@ use crate::expression::Expr;
 use crate::printing;
 use crate::statement::Stmt;
 use anyhow::Result;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 #[derive(Clone, Debug)]
 pub enum EvalValue {
@@ -27,6 +30,7 @@ pub enum EvalValue {
     },
     ClassInstance {
         name: String,
+        properties: Rc<RefCell<HashMap<String, Self>>>,
     },
 }
 
@@ -220,16 +224,29 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                 ))),
             }
         }
-        Expr::Assign { target, value } => {
-            if let Expr::Identifier { name, depth } = &**target {
+        Expr::Assign { target, value } => match &**target {
+            Expr::Identifier { name, depth } => {
                 let evaluated_right = evaluate_expression(value, env)?;
                 env.assign(name, evaluated_right.clone(), *depth)?;
-                return Ok(evaluated_right);
+                Ok(evaluated_right)
             }
-            Err(LoxError::RuntimeError(anyhow::anyhow!(
+            Expr::Property { object, property } => match evaluate_expression(object, env)? {
+                EvalValue::ClassInstance { properties, .. } => {
+                    let evaluated_right = evaluate_expression(value, env)?;
+                    properties
+                        .borrow_mut()
+                        .insert(property.clone(), evaluated_right.clone());
+                    Ok(evaluated_right)
+                }
+                _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
+                    "Attempted to assign property '{}' on a non-object value",
+                    property
+                ))),
+            },
+            _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
                 "Invalid assignment target"
-            )))
-        }
+            ))),
+        },
         Expr::FunctionCall { callee, arguments } => {
             let function = evaluate_expression(callee, env)?;
             match function {
@@ -265,9 +282,32 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                         .map(|arg| evaluate_expression(arg, env))
                         .collect::<Result<Vec<_>, _>>()?,
                 ),
-                EvalValue::Class { name, .. } => Ok(EvalValue::ClassInstance { name }),
+                EvalValue::Class { name, .. } => Ok(EvalValue::ClassInstance {
+                    name,
+                    properties: Rc::new(RefCell::new(HashMap::new())),
+                }),
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
                     "Attempted to call a non-function value"
+                ))),
+            }
+        }
+        Expr::Property { object, property } => {
+            let object_value = evaluate_expression(object, env)?;
+            match object_value {
+                EvalValue::ClassInstance { properties, .. } => {
+                    properties.borrow().get(property).map_or_else(
+                        || {
+                            Err(LoxError::RuntimeError(anyhow::anyhow!(
+                                "Property '{}' not found on object",
+                                property
+                            )))
+                        },
+                        |value| Ok(value.clone()),
+                    )
+                }
+                _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
+                    "Attempted to access property '{}' on a non-object value",
+                    property
                 ))),
             }
         }

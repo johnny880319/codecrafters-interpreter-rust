@@ -64,6 +64,9 @@ pub fn print_parse_results(expr: Expr) {
         Expr::FunctionCall { arguments, .. } => {
             print!("function call with {} arguments", arguments.len());
         }
+        Expr::Property { property, .. } => {
+            print!("property access: {property}");
+        }
     }
 }
 

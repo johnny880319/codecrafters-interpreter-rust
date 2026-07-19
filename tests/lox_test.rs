@@ -127,3 +127,19 @@ fn duplicate_function_names() {
         Err(LoxError::CompileError(_))
     ));
 }
+
+#[test]
+fn class_property_assignment() {
+    assert_eq!(
+        eval(
+            r"
+class MyClass {}
+var a = MyClass();
+a.prop = 123;
+a.prop;
+          "
+        )
+        .unwrap(),
+        EvalValue::Number(123.0)
+    );
+}

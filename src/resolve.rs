@@ -159,7 +159,11 @@ pub fn resolve_statement(
 
 fn resolve_expression(expr: &mut Expr, resolver: &mut Resolver) -> Result<(), LoxError> {
     match expr {
-        Expr::Number(..) | Expr::String(..) | Expr::Bool(..) | Expr::Nil => {}
+        Expr::Number(..)
+        | Expr::String(..)
+        | Expr::Bool(..)
+        | Expr::Nil
+        | Expr::Property { .. } => {}
         Expr::Identifier { name, depth } => {
             for (i, scope) in resolver.scopes.iter().rev().enumerate() {
                 match scope.get(name) {
