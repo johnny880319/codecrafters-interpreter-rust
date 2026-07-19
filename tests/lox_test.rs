@@ -1,7 +1,7 @@
 use codecrafters_interpreter::environment::Environment;
 use codecrafters_interpreter::error;
 use codecrafters_interpreter::evaluate::{self, EvalValue, evaluate_expression};
-use codecrafters_interpreter::resolve;
+use codecrafters_interpreter::resolve::{self, FunctionType};
 use codecrafters_interpreter::scanning;
 use codecrafters_interpreter::statement::{self, Stmt};
 
@@ -16,7 +16,7 @@ fn eval(source: &str) -> EvalValue {
 
     let resolver = &mut resolve::Resolver::new();
     for stmt in &mut stmts {
-        resolve::resolve_statement(stmt, resolver, false).unwrap_or_else(|e| {
+        resolve::resolve_statement(stmt, resolver, FunctionType::None).unwrap_or_else(|e| {
             error::handle_error(e);
         });
     }

@@ -54,13 +54,19 @@ impl Default for Resolver {
     }
 }
 
+#[derive(PartialEq, Eq, Clone, Copy)]
+pub enum FunctionType {
+    None,
+    Function,
+}
+
 /// # Errors
 ///
 /// Will return `Err` if the statement cannot be resolved.
 pub fn resolve_statement(
     stmt: &mut Stmt,
     resolver: &mut Resolver,
-    in_func: bool,
+    function_type: FunctionType,
 ) -> Result<(), LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
@@ -74,7 +80,7 @@ pub fn resolve_statement(
             resolve_expression(expr, resolver)?;
         }
         Stmt::Return(expr) => {
-            if !in_func {
+            if function_type == FunctionType::None {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
                     "Cannot return from top-level code."
                 )));
@@ -85,7 +91,7 @@ pub fn resolve_statement(
             resolver.push_scope();
             let result = (|| {
                 for stmt in stmts {
-                    resolve_statement(stmt, resolver, in_func)?;
+                    resolve_statement(stmt, resolver, function_type)?;
                 }
                 Ok(())
             })();
@@ -98,9 +104,9 @@ pub fn resolve_statement(
             else_branch,
         } => {
             resolve_expression(condition, resolver)?;
-            resolve_statement(then_branch, resolver, in_func)?;
+            resolve_statement(then_branch, resolver, function_type)?;
             if let Some(else_branch) = else_branch {
-                resolve_statement(else_branch, resolver, in_func)?;
+                resolve_statement(else_branch, resolver, function_type)?;
             }
         }
         Stmt::While {
@@ -108,7 +114,7 @@ pub fn resolve_statement(
             loop_branch,
         } => {
             resolve_expression(condition, resolver)?;
-            resolve_statement(loop_branch, resolver, in_func)?;
+            resolve_statement(loop_branch, resolver, function_type)?;
         }
         Stmt::For {
             initializer,
@@ -120,7 +126,7 @@ pub fn resolve_statement(
 
             let result = (|| {
                 if let Some(initializer) = initializer {
-                    resolve_statement(initializer, resolver, in_func)?;
+                    resolve_statement(initializer, resolver, function_type)?;
                 }
                 if let Some(condition) = condition {
                     resolve_expression(condition, resolver)?;
@@ -128,7 +134,7 @@ pub fn resolve_statement(
                 if let Some(increment) = increment {
                     resolve_expression(increment, resolver)?;
                 }
-                resolve_statement(loop_branch, resolver, in_func)
+                resolve_statement(loop_branch, resolver, function_type)
             })();
 
             resolver.pop_scope();
@@ -150,7 +156,7 @@ pub fn resolve_statement(
                     resolver.define(param);
                 }
                 for stmt in stmts {
-                    resolve_statement(stmt, resolver, true)?;
+                    resolve_statement(stmt, resolver, FunctionType::Function)?;
                 }
                 Ok(())
             })();
