@@ -229,12 +229,22 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                             arguments.len()
                         )));
                     }
+                    let Stmt::Block(stmts) = body.as_ref() else {
+                        return Err(LoxError::CompileError(anyhow::anyhow!(
+                            "Function body must be a block statement."
+                        )));
+                    };
                     let new_env = closure.push_scope();
                     for (param, arg) in params.iter().zip(arguments.iter()) {
                         let arg_value = evaluate_expression(arg, env)?;
                         new_env.set(param, arg_value);
                     }
-                    evaluate_statement(&body, &new_env).map(|opt| opt.unwrap_or(EvalValue::Nil))
+                    for stmt in stmts {
+                        if let Some(val) = evaluate_statement(stmt, &new_env)? {
+                            return Ok(val);
+                        }
+                    }
+                    Ok(EvalValue::Nil)
                 }
                 EvalValue::NativeFunction { func, .. } => func(
                     &arguments

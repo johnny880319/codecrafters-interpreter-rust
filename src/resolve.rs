@@ -19,22 +19,29 @@ impl Resolver {
         }
     }
 
-    pub fn push_scope(&mut self) {
+    fn push_scope(&mut self) {
         self.scopes.push(HashMap::new());
     }
 
-    pub fn pop_scope(&mut self) {
+    fn pop_scope(&mut self) {
         self.scopes.pop();
     }
 
-    pub fn declare(&mut self, name: &str) {
-        let can_define = self.scopes.len() == 1;
+    fn declare(&mut self, name: &str) -> Result<(), LoxError> {
+        let is_global = self.scopes.len() == 1;
         if let Some(scope) = self.scopes.last_mut() {
-            scope.insert(name.to_string(), can_define);
+            if scope.get(name).is_some() && !is_global {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Variable '{}' already declared in this scope.",
+                    name
+                )));
+            }
+            scope.insert(name.to_string(), is_global);
         }
+        Ok(())
     }
 
-    pub fn define(&mut self, name: &str) {
+    fn define(&mut self, name: &str) {
         if let Some(scope) = self.scopes.last_mut() {
             scope.insert(name.to_string(), true);
         }
@@ -53,7 +60,7 @@ impl Default for Resolver {
 pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(), LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
-            resolver.declare(name);
+            resolver.declare(name)?;
             if initializer != &Expr::Nil {
                 resolve_expression(initializer, resolver)?;
                 resolver.define(name);
@@ -116,12 +123,25 @@ pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(),
             return result;
         }
         Stmt::Fun { name, params, body } => {
+            let Stmt::Block(stmts) = body.as_mut() else {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Function body must be a block statement."
+                )));
+            };
             resolver.define(name);
             resolver.push_scope();
-            for param in params {
-                resolver.define(param);
-            }
-            let result = resolve_statement(body, resolver);
+            let result = (|| {
+                for param in params.iter() {
+                    resolver.declare(param)?;
+                }
+                for param in params.iter() {
+                    resolver.define(param);
+                }
+                for stmt in stmts {
+                    resolve_statement(stmt, resolver)?;
+                }
+                Ok(())
+            })();
             resolver.pop_scope();
             return result;
         }
