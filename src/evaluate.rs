@@ -21,6 +21,10 @@ pub enum EvalValue {
         name: String,
         func: fn(&[Self]) -> Result<Self, LoxError>,
     },
+    Class {
+        name: String,
+        methods: Vec<Stmt>,
+    },
 }
 
 impl PartialEq for EvalValue {
@@ -38,6 +42,7 @@ impl PartialEq for EvalValue {
 /// # Errors
 ///
 /// Will return `Err` if the statement cannot be evaluated.
+#[allow(clippy::too_many_lines)]
 pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalValue>, LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
@@ -131,6 +136,16 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
                     params: params.clone(),
                     body: body.clone(),
                     closure: env.clone(),
+                },
+            );
+            Ok(None)
+        }
+        Stmt::Class { name, methods } => {
+            env.set(
+                name,
+                EvalValue::Class {
+                    name: name.clone(),
+                    methods: methods.clone(),
                 },
             );
             Ok(None)

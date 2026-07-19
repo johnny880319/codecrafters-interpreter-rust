@@ -35,6 +35,10 @@ pub enum Stmt {
         params: Vec<String>,
         body: Vec<Self>,
     },
+    Class {
+        name: String,
+        methods: Vec<Self>,
+    },
 }
 
 /// # Errors
@@ -58,10 +62,38 @@ fn parse_declaration(tokens: &[Token], start: usize) -> Result<(Stmt, usize), Lo
     }
 
     match tokens[start].kind {
+        TokenType::Class => parse_class_decl(tokens, start),
         TokenType::Fun => parse_fun_decl(tokens, start),
         TokenType::Var => parse_var_decl(tokens, start),
         _ => parse_statement(tokens, start),
     }
+}
+
+fn parse_class_decl(tokens: &[Token], mut start: usize) -> Result<(Stmt, usize), LoxError> {
+    if start + 2 >= tokens.len()
+        || tokens[start].kind != TokenType::Class
+        || tokens[start + 1].kind != TokenType::Identifier
+        || tokens[start + 2].kind != TokenType::LeftBrace
+    {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Invalid class declaration"
+        )));
+    }
+
+    let name = tokens[start + 1].lexeme.clone();
+    let mut methods = Vec::new();
+    start += 3;
+    while start < tokens.len() && tokens[start].kind != TokenType::RightBrace {
+        let (method, end) = parse_function(tokens, start)?;
+        methods.push(method);
+        start = end;
+    }
+    if start >= tokens.len() || tokens[start].kind != TokenType::RightBrace {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Class declaration must be enclosed in braces"
+        )));
+    }
+    Ok((Stmt::Class { name, methods }, start + 1))
 }
 
 fn parse_fun_decl(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {

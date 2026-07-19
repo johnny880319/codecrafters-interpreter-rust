@@ -92,5 +92,8 @@ pub fn print_evaluate_results(eval_value: EvalValue) {
         EvalValue::Function { name, .. } | EvalValue::NativeFunction { name, .. } => {
             println!("<fn {name}>");
         }
+        EvalValue::Class { name, .. } => {
+            println!("{name}");
+        }
     }
 }
