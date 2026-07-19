@@ -1,5 +1,6 @@
 use anyhow::Error;
 
+#[derive(Debug)]
 pub enum LoxError {
     CompileError(Error),
     RuntimeError(Error),

@@ -1,20 +1,17 @@
-mod environment;
-mod error;
-mod evaluate;
-mod expression;
-mod printing;
-mod scanning;
-mod statement;
+use codecrafters_interpreter::{
+    environment, error, evaluate, expression, printing, resolve, scanning, statement,
+};
 
 use std::env;
 use std::fs;
 
-use crate::environment::Environment;
+use environment::Environment;
+use resolve::FunctionType;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 3 {
-        eprintln!("Usage: {} tokenize <filename>", args[0]);
+        eprintln!("Usage: {} <command> <filename>", args[0]);
         return;
     }
 
@@ -68,9 +65,19 @@ fn main() {
                 eprintln!("Failed to scan tokens: {e}");
                 (Vec::new(), Vec::new())
             });
-            let stmts = statement::parse_program(&tokens).unwrap_or_else(|e| {
+            let mut stmts = statement::parse_program(&tokens).unwrap_or_else(|e| {
                 error::handle_error(e);
             });
+
+            let resolver = &mut resolve::Resolver::new();
+            for stmt in &mut stmts {
+                resolve::resolve_statement(stmt, resolver, FunctionType::None).unwrap_or_else(
+                    |e| {
+                        error::handle_error(e);
+                    },
+                );
+            }
+
             let env = &mut Environment::new();
             for stmt in stmts {
                 evaluate::evaluate_statement(&stmt, env).unwrap_or_else(|e| {

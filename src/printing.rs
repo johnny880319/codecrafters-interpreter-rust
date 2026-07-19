@@ -24,14 +24,14 @@ pub fn print_parse_results(expr: Expr) {
         Expr::String(value) => {
             print!("{value}");
         }
-        Expr::Identifier(name) => {
-            print!("{name}");
-        }
         Expr::Bool(value) => {
             print!("{value}");
         }
         Expr::Nil => {
             print!("nil");
+        }
+        Expr::Identifier { name, .. } => {
+            print!("{name}");
         }
         Expr::Group(expr) => {
             print!("(group ");
@@ -52,6 +52,13 @@ pub fn print_parse_results(expr: Expr) {
             print_parse_results(*left);
             print!(" ");
             print_parse_results(*right);
+            print!(")");
+        }
+        Expr::Assign { target, value } => {
+            print!("(= ");
+            print_parse_results(*target);
+            print!(" ");
+            print_parse_results(*value);
             print!(")");
         }
         Expr::FunctionCall { arguments, .. } => {

@@ -2,17 +2,24 @@ use crate::error::LoxError;
 use crate::scanning::{Token, TokenType};
 use anyhow::Result;
 
-#[derive(PartialEq, Clone)]
+#[derive(PartialEq, Clone, Debug)]
 pub enum Expr {
     Number(f64),
     String(String),
-    Identifier(String),
     Bool(bool),
     Nil,
     Group(Box<Self>),
+    Identifier {
+        name: String,
+        depth: usize,
+    },
     Unary {
         operator: String,
         right: Box<Self>,
+    },
+    Assign {
+        target: Box<Self>,
+        value: Box<Self>,
     },
     Binary {
         operator: String,
@@ -25,6 +32,9 @@ pub enum Expr {
     },
 }
 
+/// # Errors
+///
+/// Will return `Err` if the tokens do not form a valid expression.
 pub fn parse_expression(tokens: &[Token]) -> Result<Expr, LoxError> {
     if tokens.is_empty() {
         return Err(LoxError::CompileError(anyhow::anyhow!(
@@ -46,12 +56,11 @@ fn parse_assignment(tokens: &[Token]) -> Result<Expr, LoxError> {
             )));
         }
 
-        let identifier = tokens[0].lexeme.clone();
+        let name = tokens[0].lexeme.clone();
         let value_expr = parse_assignment(&tokens[2..])?;
-        Ok(Expr::Binary {
-            operator: "=".to_string(),
-            left: Box::new(Expr::Identifier(identifier)),
-            right: Box::new(value_expr),
+        Ok(Expr::Assign {
+            target: Box::new(Expr::Identifier { name, depth: 0 }),
+            value: Box::new(value_expr),
         })
     } else {
         parse_logic_or(tokens)
@@ -206,7 +215,7 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
         }
         TokenType::Identifier => {
             let name = tokens[0].lexeme.clone();
-            Ok(Expr::Identifier(name))
+            Ok(Expr::Identifier { name, depth: 0 })
         }
         TokenType::True => Ok(Expr::Bool(true)),
         TokenType::False => Ok(Expr::Bool(false)),

@@ -20,6 +20,9 @@ pub struct ScanError {
     pub message: String,
 }
 
+/// # Errors
+///
+/// Will return `Err` if the source code contains invalid tokens.
 pub fn scan_tokens(source: &str) -> Result<(Vec<Token>, Vec<ScanError>)> {
     let mut scanner = Scanner {
         source,
@@ -310,6 +313,7 @@ pub enum TokenType {
 }
 
 impl TokenType {
+    #[must_use]
     pub const fn as_str(&self) -> &str {
         match self {
             // Single-character tokens.

@@ -5,7 +5,7 @@ use crate::printing;
 use crate::statement::Stmt;
 use anyhow::Result;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum EvalValue {
     Number(f64),
     String(String),
@@ -14,7 +14,7 @@ pub enum EvalValue {
     Function {
         name: String,
         params: Vec<String>,
-        body: Box<Stmt>,
+        body: Vec<Stmt>,
         closure: Environment,
     },
     NativeFunction {
@@ -35,6 +35,9 @@ impl PartialEq for EvalValue {
     }
 }
 
+/// # Errors
+///
+/// Will return `Err` if the statement cannot be evaluated.
 pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalValue>, LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
@@ -135,6 +138,9 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
     }
 }
 
+/// # Errors
+///
+/// Will return `Err` if the expression cannot be evaluated.
 #[allow(clippy::too_many_lines)]
 pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, LoxError> {
     match expr {
@@ -142,7 +148,7 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
         Expr::String(value) => Ok(EvalValue::String(value.clone())),
         Expr::Bool(value) => Ok(EvalValue::Bool(*value)),
         Expr::Nil => Ok(EvalValue::Nil),
-        Expr::Identifier(value) => env.get(value),
+        Expr::Identifier { name, depth } => env.get(name, *depth),
         Expr::Group(inner) => evaluate_expression(inner, env),
         Expr::Unary { operator, right } => {
             let evaluated_right = evaluate_expression(right, env)?;
@@ -162,16 +168,6 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
             right,
         } => {
             match operator.as_str() {
-                "=" => {
-                    if let Expr::Identifier(identifier) = &**left {
-                        let evaluated_right = evaluate_expression(right, env)?;
-                        env.assign(identifier, evaluated_right.clone())?;
-                        return Ok(evaluated_right);
-                    }
-                    return Err(LoxError::RuntimeError(anyhow::anyhow!(
-                        "Invalid assignment target"
-                    )));
-                }
                 "or" => match evaluate_expression(left, env)? {
                     EvalValue::Bool(false) | EvalValue::Nil => {
                         return evaluate_expression(right, env);
@@ -206,6 +202,16 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                 ))),
             }
         }
+        Expr::Assign { target, value } => {
+            if let Expr::Identifier { name, depth } = &**target {
+                let evaluated_right = evaluate_expression(value, env)?;
+                env.assign(name, evaluated_right.clone(), *depth)?;
+                return Ok(evaluated_right);
+            }
+            Err(LoxError::RuntimeError(anyhow::anyhow!(
+                "Invalid assignment target"
+            )))
+        }
         Expr::FunctionCall { callee, arguments } => {
             let function = evaluate_expression(callee, env)?;
             match function {
@@ -228,7 +234,12 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                         let arg_value = evaluate_expression(arg, env)?;
                         new_env.set(param, arg_value);
                     }
-                    evaluate_statement(&body, &new_env).map(|opt| opt.unwrap_or(EvalValue::Nil))
+                    for stmt in body {
+                        if let Some(val) = evaluate_statement(&stmt, &new_env)? {
+                            return Ok(val);
+                        }
+                    }
+                    Ok(EvalValue::Nil)
                 }
                 EvalValue::NativeFunction { func, .. } => func(
                     &arguments
