@@ -33,7 +33,7 @@ pub enum Stmt {
     Fun {
         name: String,
         params: Vec<String>,
-        body: Box<Self>,
+        body: Vec<Self>,
     },
 }
 
@@ -95,14 +95,7 @@ fn parse_function(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxEr
         )));
     }
     let (body, body_end) = parse_block(tokens, params_end + 1)?;
-    Ok((
-        Stmt::Fun {
-            name,
-            params,
-            body: Box::new(body),
-        },
-        body_end,
-    ))
+    Ok((Stmt::Fun { name, params, body }, body_end))
 }
 
 fn parse_parameters(tokens: &[Token], start: usize) -> Result<(Vec<String>, usize), LoxError> {
@@ -173,23 +166,26 @@ fn parse_statement(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxE
 
     match tokens[start].kind {
         TokenType::Print => parse_print_stmt(tokens, start),
-        TokenType::LeftBrace => parse_block(tokens, start),
         TokenType::If => parse_if_stmt(tokens, start),
         TokenType::While => parse_while_stmt(tokens, start),
         TokenType::For => parse_for_stmt(tokens, start),
         TokenType::Return => parse_return_stmt(tokens, start),
+        TokenType::LeftBrace => {
+            let (stmts, end) = parse_block(tokens, start)?;
+            Ok((Stmt::Block(stmts), end))
+        }
         _ => parse_expr_stmt(tokens, start),
     }
 }
 
-fn parse_block(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {
+fn parse_block(tokens: &[Token], start: usize) -> Result<(Vec<Stmt>, usize), LoxError> {
     if start >= tokens.len() || tokens[start].kind != TokenType::LeftBrace {
         return Err(LoxError::CompileError(anyhow::anyhow!(
             "Expected left brace at the start of a block"
         )));
     }
 
-    let (stmt, end) = parse_declarations(tokens, start + 1)?;
+    let (stmts, end) = parse_declarations(tokens, start + 1)?;
 
     if end > tokens.len() || tokens[end - 1].kind != TokenType::RightBrace {
         return Err(LoxError::CompileError(anyhow::anyhow!(
@@ -197,7 +193,7 @@ fn parse_block(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError
         )));
     }
 
-    Ok((Stmt::Block(stmt), end))
+    Ok((stmts, end))
 }
 
 fn parse_print_stmt(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {

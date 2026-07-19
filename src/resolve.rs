@@ -141,11 +141,6 @@ pub fn resolve_statement(
             return result;
         }
         Stmt::Fun { name, params, body } => {
-            let Stmt::Block(stmts) = body.as_mut() else {
-                return Err(LoxError::CompileError(anyhow::anyhow!(
-                    "Function body must be a block statement."
-                )));
-            };
             resolver.define(name);
             resolver.push_scope();
             let result = (|| {
@@ -155,7 +150,7 @@ pub fn resolve_statement(
                 for param in params.iter() {
                     resolver.define(param);
                 }
-                for stmt in stmts {
+                for stmt in body {
                     resolve_statement(stmt, resolver, FunctionType::Function)?;
                 }
                 Ok(())
@@ -170,9 +165,9 @@ pub fn resolve_statement(
 fn resolve_expression(expr: &mut Expr, resolver: &mut Resolver) -> Result<(), LoxError> {
     match expr {
         Expr::Number(..) | Expr::String(..) | Expr::Bool(..) | Expr::Nil => {}
-        Expr::Identifier(value, depth) => {
+        Expr::Identifier { name, depth } => {
             for (i, scope) in resolver.scopes.iter().rev().enumerate() {
-                match scope.get(value) {
+                match scope.get(name) {
                     Some(&true) => {
                         *depth = i;
                         return Ok(());
@@ -180,7 +175,7 @@ fn resolve_expression(expr: &mut Expr, resolver: &mut Resolver) -> Result<(), Lo
                     Some(&false) => {
                         return Err(LoxError::CompileError(anyhow::anyhow!(
                             "Cannot read local variable '{}' in its own initializer.",
-                            value
+                            name
                         )));
                     }
                     None => {}

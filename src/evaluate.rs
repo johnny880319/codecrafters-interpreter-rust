@@ -14,7 +14,7 @@ pub enum EvalValue {
     Function {
         name: String,
         params: Vec<String>,
-        body: Box<Stmt>,
+        body: Vec<Stmt>,
         closure: Environment,
     },
     NativeFunction {
@@ -148,7 +148,7 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
         Expr::String(value) => Ok(EvalValue::String(value.clone())),
         Expr::Bool(value) => Ok(EvalValue::Bool(*value)),
         Expr::Nil => Ok(EvalValue::Nil),
-        Expr::Identifier(value, depth) => env.get(value, *depth),
+        Expr::Identifier { name, depth } => env.get(name, *depth),
         Expr::Group(inner) => evaluate_expression(inner, env),
         Expr::Unary { operator, right } => {
             let evaluated_right = evaluate_expression(right, env)?;
@@ -203,9 +203,9 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
             }
         }
         Expr::Assign { target, value } => {
-            if let Expr::Identifier(identifier, depth) = &**target {
+            if let Expr::Identifier { name, depth } = &**target {
                 let evaluated_right = evaluate_expression(value, env)?;
-                env.assign(identifier, evaluated_right.clone(), *depth)?;
+                env.assign(name, evaluated_right.clone(), *depth)?;
                 return Ok(evaluated_right);
             }
             Err(LoxError::RuntimeError(anyhow::anyhow!(
@@ -229,18 +229,13 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                             arguments.len()
                         )));
                     }
-                    let Stmt::Block(stmts) = body.as_ref() else {
-                        return Err(LoxError::CompileError(anyhow::anyhow!(
-                            "Function body must be a block statement."
-                        )));
-                    };
                     let new_env = closure.push_scope();
                     for (param, arg) in params.iter().zip(arguments.iter()) {
                         let arg_value = evaluate_expression(arg, env)?;
                         new_env.set(param, arg_value);
                     }
-                    for stmt in stmts {
-                        if let Some(val) = evaluate_statement(stmt, &new_env)? {
+                    for stmt in body {
+                        if let Some(val) = evaluate_statement(&stmt, &new_env)? {
                             return Ok(val);
                         }
                     }
