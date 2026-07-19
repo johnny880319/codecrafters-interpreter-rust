@@ -27,9 +27,16 @@ impl Resolver {
         self.scopes.pop();
     }
 
-    pub fn set(&mut self, name: &str, is_defined: bool) {
+    pub fn declare(&mut self, name: &str) {
+        let can_define = self.scopes.len() == 1;
         if let Some(scope) = self.scopes.last_mut() {
-            scope.insert(name.to_string(), is_defined);
+            scope.insert(name.to_string(), can_define);
+        }
+    }
+
+    pub fn define(&mut self, name: &str) {
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_string(), true);
         }
     }
 }
@@ -46,14 +53,11 @@ impl Default for Resolver {
 pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(), LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
-            let is_defined = if initializer == &Expr::Nil {
-                false
-            } else {
+            resolver.declare(name);
+            if initializer != &Expr::Nil {
                 resolve_expression(initializer, resolver)?;
-                true
-            };
-            resolve_expression(initializer, resolver)?;
-            resolver.set(name, is_defined);
+                resolver.define(name);
+            }
         }
         Stmt::Expr(expr) | Stmt::Print(expr) | Stmt::Return(expr) => {
             resolve_expression(expr, resolver)?;
@@ -112,10 +116,10 @@ pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(),
             return result;
         }
         Stmt::Fun { name, params, body } => {
-            resolver.set(name, true);
+            resolver.define(name);
             resolver.push_scope();
             for param in params {
-                resolver.set(param, true);
+                resolver.define(param);
             }
             let result = resolve_statement(body, resolver);
             resolver.pop_scope();
@@ -130,9 +134,18 @@ fn resolve_expression(expr: &mut Expr, resolver: &mut Resolver) -> Result<(), Lo
         Expr::Number(..) | Expr::String(..) | Expr::Bool(..) | Expr::Nil => {}
         Expr::Identifier(value, depth) => {
             for (i, scope) in resolver.scopes.iter().rev().enumerate() {
-                if scope.contains_key(value) {
-                    *depth = i;
-                    return Ok(());
+                match scope.get(value) {
+                    Some(&true) => {
+                        *depth = i;
+                        return Ok(());
+                    }
+                    Some(&false) => {
+                        return Err(LoxError::CompileError(anyhow::anyhow!(
+                            "Cannot read local variable '{}' in its own initializer.",
+                            value
+                        )));
+                    }
+                    None => {}
                 }
             }
         }
