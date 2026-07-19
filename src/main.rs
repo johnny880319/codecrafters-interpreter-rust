@@ -70,7 +70,7 @@ fn main() {
 
             let resolver = &mut resolve::Resolver::new();
             for stmt in &mut stmts {
-                resolve::resolve_statement(stmt, resolver).unwrap_or_else(|e| {
+                resolve::resolve_statement(stmt, resolver, false).unwrap_or_else(|e| {
                     error::handle_error(e);
                 });
             }

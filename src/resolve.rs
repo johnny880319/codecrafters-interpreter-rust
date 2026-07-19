@@ -57,7 +57,11 @@ impl Default for Resolver {
 /// # Errors
 ///
 /// Will return `Err` if the statement cannot be resolved.
-pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(), LoxError> {
+pub fn resolve_statement(
+    stmt: &mut Stmt,
+    resolver: &mut Resolver,
+    in_func: bool,
+) -> Result<(), LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
             resolver.declare(name)?;
@@ -66,14 +70,22 @@ pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(),
                 resolver.define(name);
             }
         }
-        Stmt::Expr(expr) | Stmt::Print(expr) | Stmt::Return(expr) => {
+        Stmt::Expr(expr) | Stmt::Print(expr) => {
+            resolve_expression(expr, resolver)?;
+        }
+        Stmt::Return(expr) => {
+            if !in_func {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Cannot return from top-level code."
+                )));
+            }
             resolve_expression(expr, resolver)?;
         }
         Stmt::Block(stmts) => {
             resolver.push_scope();
             let result = (|| {
                 for stmt in stmts {
-                    resolve_statement(stmt, resolver)?;
+                    resolve_statement(stmt, resolver, in_func)?;
                 }
                 Ok(())
             })();
@@ -86,9 +98,9 @@ pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(),
             else_branch,
         } => {
             resolve_expression(condition, resolver)?;
-            resolve_statement(then_branch, resolver)?;
+            resolve_statement(then_branch, resolver, in_func)?;
             if let Some(else_branch) = else_branch {
-                resolve_statement(else_branch, resolver)?;
+                resolve_statement(else_branch, resolver, in_func)?;
             }
         }
         Stmt::While {
@@ -96,7 +108,7 @@ pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(),
             loop_branch,
         } => {
             resolve_expression(condition, resolver)?;
-            resolve_statement(loop_branch, resolver)?;
+            resolve_statement(loop_branch, resolver, in_func)?;
         }
         Stmt::For {
             initializer,
@@ -108,7 +120,7 @@ pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(),
 
             let result = (|| {
                 if let Some(initializer) = initializer {
-                    resolve_statement(initializer, resolver)?;
+                    resolve_statement(initializer, resolver, in_func)?;
                 }
                 if let Some(condition) = condition {
                     resolve_expression(condition, resolver)?;
@@ -116,7 +128,7 @@ pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(),
                 if let Some(increment) = increment {
                     resolve_expression(increment, resolver)?;
                 }
-                resolve_statement(loop_branch, resolver)
+                resolve_statement(loop_branch, resolver, in_func)
             })();
 
             resolver.pop_scope();
@@ -138,7 +150,7 @@ pub fn resolve_statement(stmt: &mut Stmt, resolver: &mut Resolver) -> Result<(),
                     resolver.define(param);
                 }
                 for stmt in stmts {
-                    resolve_statement(stmt, resolver)?;
+                    resolve_statement(stmt, resolver, true)?;
                 }
                 Ok(())
             })();
