@@ -19,12 +19,11 @@ impl Resolver {
         }
     }
 
-    fn push_scope(&mut self) {
+    fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         self.scopes.push(HashMap::new());
-    }
-
-    fn pop_scope(&mut self) {
+        let result = f(self);
         self.scopes.pop();
+        result
     }
 
     fn declare(&mut self, name: &str) -> Result<(), LoxError> {
@@ -87,17 +86,12 @@ pub fn resolve_statement(
             }
             resolve_expression(expr, resolver)?;
         }
-        Stmt::Block(stmts) => {
-            resolver.push_scope();
-            let result = (|| {
-                for stmt in stmts {
-                    resolve_statement(stmt, resolver, function_type)?;
-                }
-                Ok(())
-            })();
-            resolver.pop_scope();
-            return result;
-        }
+        Stmt::Block(stmts) => resolver.with_scope(|resolver| {
+            for stmt in stmts {
+                resolve_statement(stmt, resolver, function_type)?;
+            }
+            Ok(())
+        })?,
         Stmt::If {
             condition,
             then_branch,
@@ -121,30 +115,22 @@ pub fn resolve_statement(
             condition,
             increment,
             loop_branch,
-        } => {
-            resolver.push_scope();
-
-            let result = (|| {
-                if let Some(initializer) = initializer {
-                    resolve_statement(initializer, resolver, function_type)?;
-                }
-                if let Some(condition) = condition {
-                    resolve_expression(condition, resolver)?;
-                }
-                if let Some(increment) = increment {
-                    resolve_expression(increment, resolver)?;
-                }
-                resolve_statement(loop_branch, resolver, function_type)
-            })();
-
-            resolver.pop_scope();
-            return result;
-        }
+        } => resolver.with_scope(|resolver| {
+            if let Some(initializer) = initializer {
+                resolve_statement(initializer, resolver, function_type)?;
+            }
+            if let Some(condition) = condition {
+                resolve_expression(condition, resolver)?;
+            }
+            if let Some(increment) = increment {
+                resolve_expression(increment, resolver)?;
+            }
+            resolve_statement(loop_branch, resolver, function_type)
+        })?,
         Stmt::Fun { name, params, body } => {
             resolver.declare(name)?;
             resolver.define(name);
-            resolver.push_scope();
-            let result = (|| {
+            resolver.with_scope(|resolver| {
                 for param in params.iter() {
                     resolver.declare(param)?;
                 }
@@ -155,9 +141,7 @@ pub fn resolve_statement(
                     resolve_statement(stmt, resolver, FunctionType::Function)?;
                 }
                 Ok(())
-            })();
-            resolver.pop_scope();
-            return result;
+            })?;
         }
     }
     Ok(())
