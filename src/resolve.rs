@@ -187,6 +187,10 @@ fn resolve_expression(expr: &mut Expr, resolver: &mut Resolver) -> Result<(), Lo
             resolve_expression(left, resolver)?;
             resolve_expression(right, resolver)?;
         }
+        Expr::Assign { target, value } => {
+            resolve_expression(target, resolver)?;
+            resolve_expression(value, resolver)?;
+        }
         Expr::FunctionCall { callee, arguments } => {
             for arg in arguments {
                 resolve_expression(arg, resolver)?;

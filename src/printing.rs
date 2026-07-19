@@ -54,6 +54,13 @@ pub fn print_parse_results(expr: Expr) {
             print_parse_results(*right);
             print!(")");
         }
+        Expr::Assign { target, value } => {
+            print!("(= ");
+            print_parse_results(*target);
+            print!(" ");
+            print_parse_results(*value);
+            print!(")");
+        }
         Expr::FunctionCall { arguments, .. } => {
             print!("function call with {} arguments", arguments.len());
         }

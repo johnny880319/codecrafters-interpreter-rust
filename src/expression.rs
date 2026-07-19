@@ -14,6 +14,10 @@ pub enum Expr {
         operator: String,
         right: Box<Self>,
     },
+    Assign {
+        target: Box<Self>,
+        value: Box<Self>,
+    },
     Binary {
         operator: String,
         left: Box<Self>,
@@ -51,10 +55,9 @@ fn parse_assignment(tokens: &[Token]) -> Result<Expr, LoxError> {
 
         let identifier = tokens[0].lexeme.clone();
         let value_expr = parse_assignment(&tokens[2..])?;
-        Ok(Expr::Binary {
-            operator: "=".to_string(),
-            left: Box::new(Expr::Identifier(identifier, 0)),
-            right: Box::new(value_expr),
+        Ok(Expr::Assign {
+            target: Box::new(Expr::Identifier(identifier, 0)),
+            value: Box::new(value_expr),
         })
     } else {
         parse_logic_or(tokens)

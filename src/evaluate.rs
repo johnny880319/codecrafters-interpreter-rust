@@ -168,16 +168,6 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
             right,
         } => {
             match operator.as_str() {
-                "=" => {
-                    if let Expr::Identifier(identifier, depth) = &**left {
-                        let evaluated_right = evaluate_expression(right, env)?;
-                        env.assign(identifier, evaluated_right.clone(), *depth)?;
-                        return Ok(evaluated_right);
-                    }
-                    return Err(LoxError::RuntimeError(anyhow::anyhow!(
-                        "Invalid assignment target"
-                    )));
-                }
                 "or" => match evaluate_expression(left, env)? {
                     EvalValue::Bool(false) | EvalValue::Nil => {
                         return evaluate_expression(right, env);
@@ -211,6 +201,16 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                     "Unsupported binary operation"
                 ))),
             }
+        }
+        Expr::Assign { target, value } => {
+            if let Expr::Identifier(identifier, depth) = &**target {
+                let evaluated_right = evaluate_expression(value, env)?;
+                env.assign(identifier, evaluated_right.clone(), *depth)?;
+                return Ok(evaluated_right);
+            }
+            Err(LoxError::RuntimeError(anyhow::anyhow!(
+                "Invalid assignment target"
+            )))
         }
         Expr::FunctionCall { callee, arguments } => {
             let function = evaluate_expression(callee, env)?;
