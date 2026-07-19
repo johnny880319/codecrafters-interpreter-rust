@@ -25,6 +25,9 @@ pub enum EvalValue {
         name: String,
         methods: Vec<Stmt>,
     },
+    ClassInstance {
+        name: String,
+    },
 }
 
 impl PartialEq for EvalValue {
@@ -262,6 +265,7 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                         .map(|arg| evaluate_expression(arg, env))
                         .collect::<Result<Vec<_>, _>>()?,
                 ),
+                EvalValue::Class { name, .. } => Ok(EvalValue::ClassInstance { name }),
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
                     "Attempted to call a non-function value"
                 ))),

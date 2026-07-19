@@ -95,5 +95,8 @@ pub fn print_evaluate_results(eval_value: EvalValue) {
         EvalValue::Class { name, .. } => {
             println!("{name}");
         }
+        EvalValue::ClassInstance { name, .. } => {
+            println!("{name} instance");
+        }
     }
 }
