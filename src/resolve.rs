@@ -141,6 +141,7 @@ pub fn resolve_statement(
             return result;
         }
         Stmt::Fun { name, params, body } => {
+            resolver.declare(name)?;
             resolver.define(name);
             resolver.push_scope();
             let result = (|| {
