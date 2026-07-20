@@ -59,11 +59,13 @@ pub enum FunctionType {
     Function,
     Class,
     ClassMethod,
+    InitMethod,
 }
 
 /// # Errors
 ///
 /// Will return `Err` if the statement cannot be resolved.
+#[allow(clippy::too_many_lines)]
 pub fn resolve_statement(
     stmt: &mut Stmt,
     resolver: &mut Resolver,
@@ -81,12 +83,17 @@ pub fn resolve_statement(
             resolve_expression(expr, resolver, function_type)?;
         }
         Stmt::Return(expr) => match function_type {
+            FunctionType::InitMethod if expr != &Expr::Nil => {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Cannot return a value from an initializer."
+                )));
+            }
             FunctionType::None | FunctionType::Class => {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
                     "Cannot return from top-level code."
                 )));
             }
-            FunctionType::Function | FunctionType::ClassMethod => {
+            FunctionType::Function | FunctionType::ClassMethod | FunctionType::InitMethod => {
                 resolve_expression(expr, resolver, function_type)?;
             }
         },
@@ -133,7 +140,10 @@ pub fn resolve_statement(
         })?,
         Stmt::Fun { name, params, body } => {
             let new_function_type = match function_type {
-                FunctionType::Class | FunctionType::ClassMethod => FunctionType::ClassMethod,
+                FunctionType::Class if name == "init" => FunctionType::InitMethod,
+                FunctionType::Class | FunctionType::ClassMethod | FunctionType::InitMethod => {
+                    FunctionType::ClassMethod
+                }
                 FunctionType::None | FunctionType::Function => FunctionType::Function,
             };
             resolver.declare(name)?;
@@ -177,7 +187,7 @@ fn resolve_expression(
         | Expr::Nil
         | Expr::Property { .. } => {}
         Expr::This => match function_type {
-            FunctionType::Class | FunctionType::ClassMethod => {}
+            FunctionType::Class | FunctionType::ClassMethod | FunctionType::InitMethod => {}
             FunctionType::None | FunctionType::Function => {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
                     "Cannot use 'this' outside of a class."
