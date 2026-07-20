@@ -275,6 +275,9 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                             return Ok(val);
                         }
                     }
+                    if name == "init" && new_env.get("this", 0).is_ok() {
+                        return new_env.get("this", 0);
+                    }
                     Ok(EvalValue::Nil)
                 }
                 EvalValue::NativeFunction { func, .. } => func(
@@ -311,7 +314,39 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                                 .insert(method_name.clone(), method_value);
                         }
                     }
-                    Ok(EvalValue::ClassInstance { name, properties })
+                    let class_instance = EvalValue::ClassInstance {
+                        name,
+                        properties: properties.clone(),
+                    };
+
+                    let init_method = properties.borrow().get("init").cloned();
+                    if let Some(EvalValue::Function {
+                        name,
+                        params,
+                        body,
+                        closure,
+                    }) = init_method
+                    {
+                        if arguments.len() != params.len() {
+                            return Err(LoxError::RuntimeError(anyhow::anyhow!(
+                                "Function '{}' expects {} arguments, but got {}",
+                                name,
+                                params.len(),
+                                arguments.len()
+                            )));
+                        }
+                        let new_env = closure.push_scope();
+                        for (param, arg) in params.iter().zip(arguments.iter()) {
+                            let arg_value = evaluate_expression(arg, env)?;
+                            new_env.set(param, arg_value);
+                        }
+                        for stmt in body {
+                            if evaluate_statement(&stmt, &new_env)?.is_some() {
+                                break;
+                            }
+                        }
+                    }
+                    Ok(class_instance)
                 }
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
                     "Attempted to call a non-function value"

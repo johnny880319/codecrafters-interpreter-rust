@@ -166,3 +166,22 @@ Foo().returnSelf()().getString();
         EvalValue::String("abc".to_string())
     );
 }
+
+#[test]
+fn class_init_method() {
+    assert_eq!(
+        eval(
+            r#"
+class Bar {
+    init() {
+        this.x = "foo";
+    }
+}
+
+Bar().x;
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("foo".to_string())
+    );
+}
