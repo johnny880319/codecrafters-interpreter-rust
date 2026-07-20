@@ -143,3 +143,26 @@ a.prop;
         EvalValue::Number(123.0)
     );
 }
+
+#[test]
+fn class_method_return_values() {
+    assert_eq!(
+        eval(
+            r#"
+class Foo {
+    returnSelf() {
+        return Foo;
+    }
+
+    getString() {
+        return "abc";
+    }
+}
+
+Foo().returnSelf()().getString();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("abc".to_string())
+    );
+}

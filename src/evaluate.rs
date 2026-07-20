@@ -282,10 +282,29 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                         .map(|arg| evaluate_expression(arg, env))
                         .collect::<Result<Vec<_>, _>>()?,
                 ),
-                EvalValue::Class { name, .. } => Ok(EvalValue::ClassInstance {
-                    name,
-                    properties: Rc::new(RefCell::new(HashMap::new())),
-                }),
+                EvalValue::Class { name, methods } => {
+                    let properties = Rc::new(RefCell::new(HashMap::new()));
+                    let new_env = env.push_scope();
+                    for method in methods {
+                        if let Stmt::Fun {
+                            name: method_name,
+                            params,
+                            body,
+                        } = method
+                        {
+                            let method_value = EvalValue::Function {
+                                name: method_name.clone(),
+                                params: params.clone(),
+                                body: body.clone(),
+                                closure: new_env.clone(),
+                            };
+                            properties
+                                .borrow_mut()
+                                .insert(method_name.clone(), method_value);
+                        }
+                    }
+                    Ok(EvalValue::ClassInstance { name, properties })
+                }
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
                     "Attempted to call a non-function value"
                 ))),
