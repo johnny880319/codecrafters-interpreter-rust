@@ -67,6 +67,9 @@ pub fn print_parse_results(expr: Expr) {
         Expr::Property { property, .. } => {
             print!("property access: {property}");
         }
+        Expr::This => {
+            print!("this");
+        }
     }
 }
 
