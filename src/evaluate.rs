@@ -285,6 +285,13 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                 EvalValue::Class { name, methods } => {
                     let properties = Rc::new(RefCell::new(HashMap::new()));
                     let new_env = env.push_scope();
+                    new_env.set(
+                        "this",
+                        EvalValue::ClassInstance {
+                            name: name.clone(),
+                            properties: properties.clone(),
+                        },
+                    );
                     for method in methods {
                         if let Stmt::Fun {
                             name: method_name,

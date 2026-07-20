@@ -242,6 +242,10 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
         TokenType::True => Ok(Expr::Bool(true)),
         TokenType::False => Ok(Expr::Bool(false)),
         TokenType::Nil => Ok(Expr::Nil),
+        TokenType::This => Ok(Expr::Identifier {
+            name: "this".to_string(),
+            depth: 0,
+        }),
         _ => Err(LoxError::CompileError(anyhow::anyhow!(
             "Unexpected primary tokens: {:?}",
             tokens
