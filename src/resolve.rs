@@ -161,7 +161,7 @@ pub fn resolve_statement(
                 Ok(())
             })?;
         }
-        Stmt::Class { name, methods } => {
+        Stmt::Class { name, methods, .. } => {
             resolver.declare(name)?;
             resolver.define(name);
             resolver.with_scope(|resolver| {

@@ -36,6 +36,7 @@ pub enum Stmt {
         body: Vec<Self>,
     },
     Class {
+        parent: Option<String>,
         name: String,
         methods: Vec<Self>,
     },
@@ -70,19 +71,35 @@ fn parse_declaration(tokens: &[Token], start: usize) -> Result<(Stmt, usize), Lo
 }
 
 fn parse_class_decl(tokens: &[Token], mut start: usize) -> Result<(Stmt, usize), LoxError> {
-    if start + 2 >= tokens.len()
+    if start + 3 >= tokens.len()
         || tokens[start].kind != TokenType::Class
         || tokens[start + 1].kind != TokenType::Identifier
-        || tokens[start + 2].kind != TokenType::LeftBrace
     {
         return Err(LoxError::CompileError(anyhow::anyhow!(
             "Invalid class declaration"
         )));
     }
-
     let name = tokens[start + 1].lexeme.clone();
+    start += 2;
+
+    let parent = if tokens[start].kind == TokenType::Less
+        && tokens[start + 1].kind == TokenType::Identifier
+    {
+        let parent_name = tokens[start + 1].lexeme.clone();
+        start += 2; // Skip the '<' and the parent identifier
+        Some(parent_name)
+    } else {
+        None
+    };
+
+    if start >= tokens.len() || tokens[start].kind != TokenType::LeftBrace {
+        return Err(LoxError::CompileError(anyhow::anyhow!(
+            "Class declaration must be followed by a left brace"
+        )));
+    }
+    start += 1; // Skip the left brace
+
     let mut methods = Vec::new();
-    start += 3;
     while start < tokens.len() && tokens[start].kind != TokenType::RightBrace {
         let (method, end) = parse_function(tokens, start)?;
         methods.push(method);
@@ -93,7 +110,14 @@ fn parse_class_decl(tokens: &[Token], mut start: usize) -> Result<(Stmt, usize),
             "Class declaration must be enclosed in braces"
         )));
     }
-    Ok((Stmt::Class { name, methods }, start + 1))
+    Ok((
+        Stmt::Class {
+            name,
+            parent,
+            methods,
+        },
+        start + 1,
+    ))
 }
 
 fn parse_fun_decl(tokens: &[Token], start: usize) -> Result<(Stmt, usize), LoxError> {

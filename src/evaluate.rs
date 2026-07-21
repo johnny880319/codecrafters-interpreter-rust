@@ -147,7 +147,7 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
             );
             Ok(None)
         }
-        Stmt::Class { name, methods } => {
+        Stmt::Class { name, methods, .. } => {
             env.set(
                 name,
                 EvalValue::Class {

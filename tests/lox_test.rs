@@ -185,3 +185,23 @@ Bar().x;
         EvalValue::String("foo".to_string())
     );
 }
+
+#[test]
+fn class_inheritance() {
+    assert_eq!(
+        eval(
+            r#"
+class A {}
+class B < A {
+    foo() {
+        return "y";
+    }
+}
+
+B().foo();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("y".to_string())
+    );
+}
