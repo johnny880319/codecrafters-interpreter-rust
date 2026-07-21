@@ -165,6 +165,7 @@ pub fn resolve_statement(
             resolver.declare(name)?;
             resolver.define(name);
             resolver.with_scope(|resolver| {
+                resolver.define("this");
                 for method in methods {
                     resolve_statement(method, resolver, FunctionType::Class)?;
                 }
