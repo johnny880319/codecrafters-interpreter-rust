@@ -186,8 +186,24 @@ fn resolve_expression(
         | Expr::Bool(..)
         | Expr::Nil
         | Expr::Property { .. } => {}
-        Expr::This => match function_type {
-            FunctionType::Class | FunctionType::ClassMethod | FunctionType::InitMethod => {}
+        Expr::This { depth } => match function_type {
+            FunctionType::Class | FunctionType::ClassMethod | FunctionType::InitMethod => {
+                for (i, scope) in resolver.scopes.iter().rev().enumerate() {
+                    match scope.get("this") {
+                        Some(&true) => {
+                            *depth = i;
+                            return Ok(());
+                        }
+                        Some(&false) => {
+                            return Err(LoxError::CompileError(anyhow::anyhow!(
+                                "Cannot read local variable '{}' in its own initializer.",
+                                "this"
+                            )));
+                        }
+                        None => {}
+                    }
+                }
+            }
             FunctionType::None | FunctionType::Function => {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
                     "Cannot use 'this' outside of a class."

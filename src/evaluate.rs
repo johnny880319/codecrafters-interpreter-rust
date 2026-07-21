@@ -171,7 +171,7 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
         Expr::Bool(value) => Ok(EvalValue::Bool(*value)),
         Expr::Nil => Ok(EvalValue::Nil),
         Expr::Identifier { name, depth } => env.get(name, *depth),
-        Expr::This => env.get("this", 0),
+        Expr::This { depth } => env.get("this", *depth),
         Expr::Group(inner) => evaluate_expression(inner, env),
         Expr::Unary { operator, right } => {
             let evaluated_right = evaluate_expression(right, env)?;
