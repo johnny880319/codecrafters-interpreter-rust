@@ -3,7 +3,8 @@
 | | | |
 |---|---|---|
 | **program** | &rarr; | **declaration*** **EOF** |
-| **declaration** | &rarr; | **funDecl** \| **varDecl** \| **statement** |
+| **declaration** | &rarr; | **classDecl** \| **funDecl** \| **varDecl** \| **statement** |
+| **classDecl** | &rarr; | `"class"` **IDENTIFIER** `"{"` **function*** `"}"` |
 | **funDecl** | &rarr; | `"fun"` **function** |
 | **function** | &rarr; | **IDENTIFIER** `"("` **parameters**? `")"` **block** |
 | **parameters** | &rarr; | **IDENTIFIER** ( `","` **IDENTIFIER** )* |
@@ -26,6 +27,7 @@
 |---|---|---|
 | **expression** | &rarr; | **assignment** |
 | **assignment** | &rarr; | **IDENTIFIER** `"="` **assignment** \| **logic_or** |
+| **assignment** | &rarr; | ( **call** `"."` )? **IDENTIFIER** `"="` **assignment** \| **logic_or** |
 | **logic_or** | &rarr; | **logic_and** ( `"or"` **logic_and** )* |
 | **logic_and** | &rarr; | **equality** ( `"and"` **equality** )* |
 | **equality** | &rarr; | **comparison** ( ( `"!="` \| `"=="` ) **comparison** )* |
@@ -33,6 +35,6 @@
 | **term** | &rarr; | **factor** ( ( `"-"` \| `"+"` ) **factor** )* |
 | **factor** | &rarr; | **unary** ( ( `"/"` \| `"*"` ) **unary** )* |
 | **unary** | &rarr; | ( `"!"` \| `"-"` ) **unary** \| **call** |
-| **call** | &rarr; | **primary** ( `"("` **arguments**? `")"` )* |
+| **call** | &rarr; | **primary** ( `"("` **arguments**? `")"` \| `"."` **IDENTIFIER** )* |
 | **primary**  | &rarr; | **NUMBER** \| **STRING** \| `"true"` \| `"false"` \| `"nil"` \| `"("` **expression** `")"` \| **IDENTIFIER** |
 | **arguments** | &rarr; | **expression** ( `","` **expression** )* |

@@ -13,6 +13,9 @@ pub enum Expr {
         name: String,
         depth: usize,
     },
+    This {
+        depth: usize,
+    },
     Unary {
         operator: String,
         right: Box<Self>,
@@ -29,6 +32,10 @@ pub enum Expr {
     FunctionCall {
         callee: Box<Self>,
         arguments: Vec<Self>,
+    },
+    Property {
+        object: Box<Self>,
+        property: String,
     },
 }
 
@@ -48,23 +55,25 @@ pub fn parse_expression(tokens: &[Token]) -> Result<Expr, LoxError> {
 }
 
 fn parse_assignment(tokens: &[Token]) -> Result<Expr, LoxError> {
-    if tokens.len() > 2 && tokens[1].kind == TokenType::Equal {
-        if tokens[0].kind != TokenType::Identifier {
-            return Err(LoxError::CompileError(anyhow::anyhow!(
-                "Invalid assignment target: {:?}",
-                tokens[0]
-            )));
+    let mut offset = 0;
+    let mut parentheses_depth = 0;
+    while offset < tokens.len() {
+        match tokens[offset].kind {
+            TokenType::LeftParen => parentheses_depth += 1,
+            TokenType::RightParen => parentheses_depth -= 1,
+            TokenType::Equal if parentheses_depth == 0 => break,
+            _ => {}
         }
-
-        let name = tokens[0].lexeme.clone();
-        let value_expr = parse_assignment(&tokens[2..])?;
-        Ok(Expr::Assign {
-            target: Box::new(Expr::Identifier { name, depth: 0 }),
-            value: Box::new(value_expr),
-        })
-    } else {
-        parse_logic_or(tokens)
+        offset += 1;
     }
+    if offset == tokens.len() {
+        return parse_logic_or(tokens);
+    }
+
+    Ok(Expr::Assign {
+        target: Box::new(parse_call(&tokens[..offset])?),
+        value: Box::new(parse_assignment(&tokens[offset + 1..])?),
+    })
 }
 
 fn parse_logic_or(tokens: &[Token]) -> Result<Expr, LoxError> {
@@ -157,21 +166,37 @@ fn parse_call(tokens: &[Token]) -> Result<Expr, LoxError> {
             TokenType::RightParen => parentheses_depth -= 1,
             _ => {}
         }
-        if tokens[r].kind == TokenType::RightParen && parentheses_depth == 0 {
-            let args = parse_arguments(&tokens[l + 1..r])?;
-            callee = Expr::FunctionCall {
-                callee: Box::new(callee),
-                arguments: args,
-            };
-            l = r + 1;
-            if l < tokens.len() && tokens[l].kind != TokenType::LeftParen {
+        if parentheses_depth != 0 {
+            r += 1;
+            continue;
+        }
+        match tokens[r].kind {
+            TokenType::RightParen => {
+                let args = parse_arguments(&tokens[l + 1..r])?;
+                callee = Expr::FunctionCall {
+                    callee: Box::new(callee),
+                    arguments: args,
+                };
+                r += 1;
+                l = r;
+            }
+            TokenType::Dot
+                if r + 1 < tokens.len() && tokens[r + 1].kind == TokenType::Identifier =>
+            {
+                callee = Expr::Property {
+                    object: Box::new(callee),
+                    property: tokens[r + 1].lexeme.clone(),
+                };
+                r += 2;
+                l = r;
+            }
+            _ => {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
-                    "Expected '(' after callee in function call, found: {:?}",
-                    tokens[l]
+                    "Unexpected call tokens: {:?}",
+                    &tokens
                 )));
             }
         }
-        r += 1;
     }
     if parentheses_depth != 0 {
         return Err(LoxError::CompileError(anyhow::anyhow!(
@@ -220,6 +245,7 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
         TokenType::True => Ok(Expr::Bool(true)),
         TokenType::False => Ok(Expr::Bool(false)),
         TokenType::Nil => Ok(Expr::Nil),
+        TokenType::This => Ok(Expr::This { depth: 0 }),
         _ => Err(LoxError::CompileError(anyhow::anyhow!(
             "Unexpected primary tokens: {:?}",
             tokens

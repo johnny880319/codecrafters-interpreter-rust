@@ -64,6 +64,12 @@ pub fn print_parse_results(expr: Expr) {
         Expr::FunctionCall { arguments, .. } => {
             print!("function call with {} arguments", arguments.len());
         }
+        Expr::Property { property, .. } => {
+            print!("property access: {property}");
+        }
+        Expr::This { .. } => {
+            print!("this");
+        }
     }
 }
 
@@ -91,6 +97,12 @@ pub fn print_evaluate_results(eval_value: EvalValue) {
         }
         EvalValue::Function { name, .. } | EvalValue::NativeFunction { name, .. } => {
             println!("<fn {name}>");
+        }
+        EvalValue::Class { name, .. } => {
+            println!("{name}");
+        }
+        EvalValue::ClassInstance { name, .. } => {
+            println!("{name} instance");
         }
     }
 }

@@ -1,24 +1,20 @@
+use anyhow::Result;
 use codecrafters_interpreter::environment::Environment;
-use codecrafters_interpreter::error;
+use codecrafters_interpreter::error::LoxError;
 use codecrafters_interpreter::evaluate::{self, EvalValue, evaluate_expression};
 use codecrafters_interpreter::resolve::{self, FunctionType};
 use codecrafters_interpreter::scanning;
 use codecrafters_interpreter::statement::{self, Stmt};
 
-fn eval(source: &str) -> EvalValue {
-    let (tokens, _) = scanning::scan_tokens(source).unwrap_or_else(|e| {
-        eprintln!("Failed to scan tokens: {e}");
-        (Vec::new(), Vec::new())
-    });
-    let mut stmts = statement::parse_program(&tokens).unwrap_or_else(|e| {
-        error::handle_error(e);
-    });
+fn eval(source: &str) -> Result<EvalValue, LoxError> {
+    let (tokens, _) = scanning::scan_tokens(source)
+        .map_err(|e| LoxError::CompileError(anyhow::anyhow!("Error scanning tokens: {}", e)))?;
+
+    let mut stmts = statement::parse_program(&tokens)?;
 
     let resolver = &mut resolve::Resolver::new();
     for stmt in &mut stmts {
-        resolve::resolve_statement(stmt, resolver, FunctionType::None).unwrap_or_else(|e| {
-            error::handle_error(e);
-        });
+        resolve::resolve_statement(stmt, resolver, FunctionType::None)?;
     }
 
     let env = &mut Environment::new();
@@ -27,9 +23,40 @@ fn eval(source: &str) -> EvalValue {
         let _ = evaluate::evaluate_statement(stmt, env);
     }
     match last {
-        Stmt::Expr(expr) => evaluate_expression(expr, env).unwrap(),
-        _ => panic!("Last statement is not an expression"),
+        Stmt::Expr(expr) => evaluate_expression(expr, env),
+        _ => Err(LoxError::CompileError(anyhow::anyhow!(
+            "Last statement is not an expression."
+        ))),
     }
+}
+
+#[test]
+fn basic_function() {
+    assert_eq!(
+        eval(
+            r#"
+fun f() {
+    return "abc";
+}
+f();
+        "#
+        )
+        .unwrap(),
+        EvalValue::String("abc".to_string())
+    );
+}
+
+#[test]
+fn single_expression() {
+    assert_eq!(
+        eval(
+            r"
+123;
+          "
+        )
+        .unwrap(),
+        EvalValue::Number(123.0)
+    );
 }
 
 #[test]
@@ -49,23 +76,9 @@ fun f() {
 }
 f();
         "
-        ),
+        )
+        .unwrap(),
         EvalValue::Number(0.0)
-    );
-}
-
-#[test]
-fn basic_function() {
-    assert_eq!(
-        eval(
-            r#"
-fun f() {
-    return "abc";
-}
-f();
-        "#
-        ),
-        EvalValue::String("abc".to_string())
     );
 }
 
@@ -88,7 +101,87 @@ fun isOdd(n) {
 isEven(3);
 
             "
-        ),
+        )
+        .unwrap(),
         EvalValue::Bool(false)
+    );
+}
+
+#[test]
+fn duplicate_function_names() {
+    assert!(matches!(
+        eval(
+            r"
+{
+    fun f() {
+        return 1;
+    }
+
+    fun f() {
+        return 2;
+    }
+}
+123;
+        "
+        ),
+        Err(LoxError::CompileError(_))
+    ));
+}
+
+#[test]
+fn class_property_assignment() {
+    assert_eq!(
+        eval(
+            r"
+class MyClass {}
+var a = MyClass();
+a.prop = 123;
+a.prop;
+          "
+        )
+        .unwrap(),
+        EvalValue::Number(123.0)
+    );
+}
+
+#[test]
+fn class_method_return_values() {
+    assert_eq!(
+        eval(
+            r#"
+class Foo {
+    returnSelf() {
+        return Foo;
+    }
+
+    getString() {
+        return "abc";
+    }
+}
+
+Foo().returnSelf()().getString();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("abc".to_string())
+    );
+}
+
+#[test]
+fn class_init_method() {
+    assert_eq!(
+        eval(
+            r#"
+class Bar {
+    init() {
+        this.x = "foo";
+    }
+}
+
+Bar().x;
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("foo".to_string())
     );
 }

@@ -57,11 +57,15 @@ impl Default for Resolver {
 pub enum FunctionType {
     None,
     Function,
+    Class,
+    ClassMethod,
+    InitMethod,
 }
 
 /// # Errors
 ///
 /// Will return `Err` if the statement cannot be resolved.
+#[allow(clippy::too_many_lines)]
 pub fn resolve_statement(
     stmt: &mut Stmt,
     resolver: &mut Resolver,
@@ -71,21 +75,28 @@ pub fn resolve_statement(
         Stmt::Var { name, initializer } => {
             resolver.declare(name)?;
             if initializer != &Expr::Nil {
-                resolve_expression(initializer, resolver)?;
+                resolve_expression(initializer, resolver, function_type)?;
                 resolver.define(name);
             }
         }
         Stmt::Expr(expr) | Stmt::Print(expr) => {
-            resolve_expression(expr, resolver)?;
+            resolve_expression(expr, resolver, function_type)?;
         }
-        Stmt::Return(expr) => {
-            if function_type == FunctionType::None {
+        Stmt::Return(expr) => match function_type {
+            FunctionType::InitMethod if expr != &Expr::Nil => {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Cannot return a value from an initializer."
+                )));
+            }
+            FunctionType::None | FunctionType::Class => {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
                     "Cannot return from top-level code."
                 )));
             }
-            resolve_expression(expr, resolver)?;
-        }
+            FunctionType::Function | FunctionType::ClassMethod | FunctionType::InitMethod => {
+                resolve_expression(expr, resolver, function_type)?;
+            }
+        },
         Stmt::Block(stmts) => resolver.with_scope(|resolver| {
             for stmt in stmts {
                 resolve_statement(stmt, resolver, function_type)?;
@@ -97,7 +108,7 @@ pub fn resolve_statement(
             then_branch,
             else_branch,
         } => {
-            resolve_expression(condition, resolver)?;
+            resolve_expression(condition, resolver, function_type)?;
             resolve_statement(then_branch, resolver, function_type)?;
             if let Some(else_branch) = else_branch {
                 resolve_statement(else_branch, resolver, function_type)?;
@@ -107,7 +118,7 @@ pub fn resolve_statement(
             condition,
             loop_branch,
         } => {
-            resolve_expression(condition, resolver)?;
+            resolve_expression(condition, resolver, function_type)?;
             resolve_statement(loop_branch, resolver, function_type)?;
         }
         Stmt::For {
@@ -120,14 +131,21 @@ pub fn resolve_statement(
                 resolve_statement(initializer, resolver, function_type)?;
             }
             if let Some(condition) = condition {
-                resolve_expression(condition, resolver)?;
+                resolve_expression(condition, resolver, function_type)?;
             }
             if let Some(increment) = increment {
-                resolve_expression(increment, resolver)?;
+                resolve_expression(increment, resolver, function_type)?;
             }
             resolve_statement(loop_branch, resolver, function_type)
         })?,
         Stmt::Fun { name, params, body } => {
+            let new_function_type = match function_type {
+                FunctionType::Class if name == "init" => FunctionType::InitMethod,
+                FunctionType::Class | FunctionType::ClassMethod | FunctionType::InitMethod => {
+                    FunctionType::ClassMethod
+                }
+                FunctionType::None | FunctionType::Function => FunctionType::Function,
+            };
             resolver.declare(name)?;
             resolver.define(name);
             resolver.with_scope(|resolver| {
@@ -138,7 +156,18 @@ pub fn resolve_statement(
                     resolver.define(param);
                 }
                 for stmt in body {
-                    resolve_statement(stmt, resolver, FunctionType::Function)?;
+                    resolve_statement(stmt, resolver, new_function_type)?;
+                }
+                Ok(())
+            })?;
+        }
+        Stmt::Class { name, methods } => {
+            resolver.declare(name)?;
+            resolver.define(name);
+            resolver.with_scope(|resolver| {
+                resolver.define("this");
+                for method in methods {
+                    resolve_statement(method, resolver, FunctionType::Class)?;
                 }
                 Ok(())
             })?;
@@ -147,42 +176,62 @@ pub fn resolve_statement(
     Ok(())
 }
 
-fn resolve_expression(expr: &mut Expr, resolver: &mut Resolver) -> Result<(), LoxError> {
+fn resolve_expression(
+    expr: &mut Expr,
+    resolver: &mut Resolver,
+    function_type: FunctionType,
+) -> Result<(), LoxError> {
     match expr {
-        Expr::Number(..) | Expr::String(..) | Expr::Bool(..) | Expr::Nil => {}
-        Expr::Identifier { name, depth } => {
-            for (i, scope) in resolver.scopes.iter().rev().enumerate() {
-                match scope.get(name) {
-                    Some(&true) => {
-                        *depth = i;
-                        return Ok(());
-                    }
-                    Some(&false) => {
-                        return Err(LoxError::CompileError(anyhow::anyhow!(
-                            "Cannot read local variable '{}' in its own initializer.",
-                            name
-                        )));
-                    }
-                    None => {}
-                }
+        Expr::Number(..)
+        | Expr::String(..)
+        | Expr::Bool(..)
+        | Expr::Nil
+        | Expr::Property { .. } => {}
+        Expr::This { depth } => match function_type {
+            FunctionType::Class | FunctionType::ClassMethod | FunctionType::InitMethod => {
+                *depth = compute_depth(resolver, "this")?;
             }
-        }
-        Expr::Group(inner) => resolve_expression(inner, resolver)?,
-        Expr::Unary { right, .. } => resolve_expression(right, resolver)?,
+            FunctionType::None | FunctionType::Function => {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Cannot use 'this' outside of a class."
+                )));
+            }
+        },
+        Expr::Identifier { name, depth } => *depth = compute_depth(resolver, name)?,
+        Expr::Group(inner) => resolve_expression(inner, resolver, function_type)?,
+        Expr::Unary { right, .. } => resolve_expression(right, resolver, function_type)?,
         Expr::Binary { left, right, .. } => {
-            resolve_expression(left, resolver)?;
-            resolve_expression(right, resolver)?;
+            resolve_expression(left, resolver, function_type)?;
+            resolve_expression(right, resolver, function_type)?;
         }
         Expr::Assign { target, value } => {
-            resolve_expression(target, resolver)?;
-            resolve_expression(value, resolver)?;
+            resolve_expression(target, resolver, function_type)?;
+            resolve_expression(value, resolver, function_type)?;
         }
         Expr::FunctionCall { callee, arguments } => {
             for arg in arguments {
-                resolve_expression(arg, resolver)?;
+                resolve_expression(arg, resolver, function_type)?;
             }
-            resolve_expression(callee, resolver)?;
+            resolve_expression(callee, resolver, function_type)?;
         }
     }
     Ok(())
+}
+
+fn compute_depth(resolver: &Resolver, name: &str) -> Result<usize, LoxError> {
+    for (i, scope) in resolver.scopes.iter().rev().enumerate() {
+        match scope.get(name) {
+            Some(&true) => {
+                return Ok(i);
+            }
+            Some(&false) => {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Cannot read local variable '{}' in its own initializer.",
+                    name
+                )));
+            }
+            None => {}
+        }
+    }
+    Ok(0)
 }
