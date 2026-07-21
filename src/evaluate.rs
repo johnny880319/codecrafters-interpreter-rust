@@ -363,7 +363,7 @@ fn call_function(
         }
     }
     if name == "init" && new_env.get("this", 0).is_ok() {
-        return new_env.get("this", 0);
+        return closure.get("this", 0);
     }
     Ok(EvalValue::Nil)
 }
