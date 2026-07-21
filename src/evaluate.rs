@@ -256,30 +256,7 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                     params,
                     body,
                     closure,
-                } => {
-                    if arguments.len() != params.len() {
-                        return Err(LoxError::RuntimeError(anyhow::anyhow!(
-                            "Function '{}' expects {} arguments, but got {}",
-                            name,
-                            params.len(),
-                            arguments.len()
-                        )));
-                    }
-                    let new_env = closure.push_scope();
-                    for (param, arg) in params.iter().zip(arguments.iter()) {
-                        let arg_value = evaluate_expression(arg, env)?;
-                        new_env.set(param, arg_value);
-                    }
-                    for stmt in body {
-                        if let Some(val) = evaluate_statement(&stmt, &new_env)? {
-                            return Ok(val);
-                        }
-                    }
-                    if name == "init" && new_env.get("this", 0).is_ok() {
-                        return new_env.get("this", 0);
-                    }
-                    Ok(EvalValue::Nil)
-                }
+                } => call_function(&name, &params, arguments, &body, &closure, env),
                 EvalValue::NativeFunction { func, .. } => func(
                     &arguments
                         .iter()
@@ -327,24 +304,7 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                         closure,
                     }) = init_method
                     {
-                        if arguments.len() != params.len() {
-                            return Err(LoxError::RuntimeError(anyhow::anyhow!(
-                                "Function '{}' expects {} arguments, but got {}",
-                                name,
-                                params.len(),
-                                arguments.len()
-                            )));
-                        }
-                        let new_env = closure.push_scope();
-                        for (param, arg) in params.iter().zip(arguments.iter()) {
-                            let arg_value = evaluate_expression(arg, env)?;
-                            new_env.set(param, arg_value);
-                        }
-                        for stmt in body {
-                            if evaluate_statement(&stmt, &new_env)?.is_some() {
-                                break;
-                            }
-                        }
+                        call_function(&name, &params, arguments, &body, &closure, env)?;
                     }
                     Ok(class_instance)
                 }
@@ -374,4 +334,36 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
             }
         }
     }
+}
+
+fn call_function(
+    name: &str,
+    params: &[String],
+    arguments: &[Expr],
+    body: &[Stmt],
+    closure: &Environment,
+    env: &Environment,
+) -> Result<EvalValue, LoxError> {
+    if arguments.len() != params.len() {
+        return Err(LoxError::RuntimeError(anyhow::anyhow!(
+            "Function '{}' expects {} arguments, but got {}",
+            name,
+            params.len(),
+            arguments.len()
+        )));
+    }
+    let new_env = closure.push_scope();
+    for (param, arg) in params.iter().zip(arguments.iter()) {
+        let arg_value = evaluate_expression(arg, env)?;
+        new_env.set(param, arg_value);
+    }
+    for stmt in body {
+        if let Some(val) = evaluate_statement(stmt, &new_env)? {
+            return Ok(val);
+        }
+    }
+    if name == "init" && new_env.get("this", 0).is_ok() {
+        return new_env.get("this", 0);
+    }
+    Ok(EvalValue::Nil)
 }
