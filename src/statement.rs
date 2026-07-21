@@ -36,9 +36,9 @@ pub enum Stmt {
         body: Vec<Self>,
     },
     Class {
-        parent: Option<String>,
         name: String,
         methods: Vec<Self>,
+        parent: Option<String>,
     },
 }
 

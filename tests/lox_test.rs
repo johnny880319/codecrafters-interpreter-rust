@@ -191,17 +191,39 @@ fn class_inheritance() {
     assert_eq!(
         eval(
             r#"
-class A {}
-class B < A {
+class A {
     foo() {
         return "y";
     }
 }
+class B < A {}
 
 B().foo();
           "#
         )
         .unwrap(),
         EvalValue::String("y".to_string())
+    );
+}
+
+#[test]
+fn class_method_closure() {
+    assert_eq!(
+        eval(
+            r#"
+class MyClass {
+    my_method() {
+        return this.my_property;
+    }
+}
+
+var my_instance = MyClass();
+my_instance.my_property = "Hello";
+var get_hello = my_instance.my_method;
+get_hello();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("Hello".to_string())
     );
 }
