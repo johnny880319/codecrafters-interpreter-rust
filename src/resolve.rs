@@ -161,7 +161,18 @@ pub fn resolve_statement(
                 Ok(())
             })?;
         }
-        Stmt::Class { name, methods, .. } => {
+        Stmt::Class {
+            name,
+            methods,
+            parent,
+        } => {
+            if let Some(parent) = parent
+                && parent == name
+            {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "A class cannot inherit from itself."
+                )));
+            }
             resolver.declare(name)?;
             resolver.define(name);
             resolver.with_scope(|resolver| {
