@@ -188,21 +188,7 @@ fn resolve_expression(
         | Expr::Property { .. } => {}
         Expr::This { depth } => match function_type {
             FunctionType::Class | FunctionType::ClassMethod | FunctionType::InitMethod => {
-                for (i, scope) in resolver.scopes.iter().rev().enumerate() {
-                    match scope.get("this") {
-                        Some(&true) => {
-                            *depth = i;
-                            return Ok(());
-                        }
-                        Some(&false) => {
-                            return Err(LoxError::CompileError(anyhow::anyhow!(
-                                "Cannot read local variable '{}' in its own initializer.",
-                                "this"
-                            )));
-                        }
-                        None => {}
-                    }
-                }
+                *depth = compute_depth(resolver, "this")?;
             }
             FunctionType::None | FunctionType::Function => {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
@@ -210,23 +196,7 @@ fn resolve_expression(
                 )));
             }
         },
-        Expr::Identifier { name, depth } => {
-            for (i, scope) in resolver.scopes.iter().rev().enumerate() {
-                match scope.get(name) {
-                    Some(&true) => {
-                        *depth = i;
-                        return Ok(());
-                    }
-                    Some(&false) => {
-                        return Err(LoxError::CompileError(anyhow::anyhow!(
-                            "Cannot read local variable '{}' in its own initializer.",
-                            name
-                        )));
-                    }
-                    None => {}
-                }
-            }
-        }
+        Expr::Identifier { name, depth } => *depth = compute_depth(resolver, name)?,
         Expr::Group(inner) => resolve_expression(inner, resolver, function_type)?,
         Expr::Unary { right, .. } => resolve_expression(right, resolver, function_type)?,
         Expr::Binary { left, right, .. } => {
@@ -245,4 +215,22 @@ fn resolve_expression(
         }
     }
     Ok(())
+}
+
+fn compute_depth(resolver: &Resolver, name: &str) -> Result<usize, LoxError> {
+    for (i, scope) in resolver.scopes.iter().rev().enumerate() {
+        match scope.get(name) {
+            Some(&true) => {
+                return Ok(i);
+            }
+            Some(&false) => {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Cannot read local variable '{}' in its own initializer.",
+                    name
+                )));
+            }
+            None => {}
+        }
+    }
+    Ok(0)
 }
