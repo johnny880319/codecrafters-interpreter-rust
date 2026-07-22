@@ -152,9 +152,6 @@ pub fn resolve_statement(
         })?,
         Stmt::Fun { name, params, body } => {
             function_type.in_function = true;
-            if name == "init" {
-                function_type.is_init_method = true;
-            }
             resolver.declare(name)?;
             resolver.define(name);
             resolver.with_scope(|resolver| {
@@ -189,6 +186,9 @@ pub fn resolve_statement(
             resolver.with_scope(|resolver| {
                 resolver.define("this");
                 for method in methods {
+                    if let Stmt::Fun { name, .. } = method {
+                        function_type.is_init_method = name == "init";
+                    }
                     resolve_statement(method, resolver, function_type)?;
                 }
                 Ok(())
