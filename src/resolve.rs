@@ -208,6 +208,16 @@ fn resolve_expression(
                 )));
             }
         },
+        Expr::Super { depth, .. } => match function_type {
+            FunctionType::Class | FunctionType::ClassMethod | FunctionType::InitMethod => {
+                *depth = compute_depth(resolver, "this")?;
+            }
+            FunctionType::None | FunctionType::Function => {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Cannot use 'this' outside of a class."
+                )));
+            }
+        },
         Expr::Identifier { name, depth } => *depth = compute_depth(resolver, name)?,
         Expr::Group(inner) => resolve_expression(inner, resolver, function_type)?,
         Expr::Unary { right, .. } => resolve_expression(right, resolver, function_type)?,

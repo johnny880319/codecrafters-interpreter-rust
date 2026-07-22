@@ -16,6 +16,10 @@ pub enum Expr {
     This {
         depth: usize,
     },
+    Super {
+        depth: usize,
+        method: String,
+    },
     Unary {
         operator: String,
         right: Box<Self>,
@@ -139,23 +143,32 @@ fn parse_call(tokens: &[Token]) -> Result<Expr, LoxError> {
         )));
     }
 
-    let (mut callee, mut l) = if tokens[0].kind == TokenType::LeftParen {
-        let mut parentheses_depth = 0;
-        let mut r = 0;
-        while r < tokens.len() {
-            match tokens[r].kind {
-                TokenType::LeftParen => parentheses_depth += 1,
-                TokenType::RightParen => parentheses_depth -= 1,
-                _ => {}
+    let (mut callee, mut l) = match tokens[0].kind {
+        TokenType::LeftParen => {
+            let mut parentheses_depth = 0;
+            let mut r = 0;
+            while r < tokens.len() {
+                match tokens[r].kind {
+                    TokenType::LeftParen => parentheses_depth += 1,
+                    TokenType::RightParen => parentheses_depth -= 1,
+                    _ => {}
+                }
+                r += 1;
+                if parentheses_depth == 0 {
+                    break;
+                }
             }
-            r += 1;
-            if parentheses_depth == 0 {
-                break;
-            }
+            (parse_primary(&tokens[..r])?, r)
         }
-        (parse_primary(&tokens[..r])?, r)
-    } else {
-        (parse_primary(&tokens[0..1])?, 1)
+        TokenType::Super => {
+            if tokens.len() < 3 || tokens[1].kind != TokenType::Dot {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Expected '.<method>' after 'super'"
+                )));
+            }
+            (parse_primary(&tokens[..3])?, 3)
+        }
+        _ => (parse_primary(&tokens[0..1])?, 1),
     };
 
     let mut r = l;
@@ -218,6 +231,24 @@ fn parse_primary(tokens: &[Token]) -> Result<Expr, LoxError> {
     match tokens[0].kind {
         TokenType::LeftParen if tokens[n - 1].kind == TokenType::RightParen => {
             Ok(Expr::Group(Box::new(parse_expression(&tokens[1..n - 1])?)))
+        }
+        TokenType::Super => {
+            if tokens.len() != 3 || tokens[1].kind != TokenType::Dot {
+                return Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Expected '.<method>' after 'super'"
+                )));
+            }
+            let property = parse_primary(&tokens[2..])?;
+            if let Expr::Identifier { name, .. } = property {
+                Ok(Expr::Super {
+                    depth: 0,
+                    method: name,
+                })
+            } else {
+                Err(LoxError::CompileError(anyhow::anyhow!(
+                    "Expected identifier after 'super.'"
+                )))
+            }
         }
         _ if n != 1 => Err(LoxError::CompileError(anyhow::anyhow!(
             "Unexpected primary tokens: {:?}",

@@ -217,6 +217,15 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
         Expr::Nil => Ok(EvalValue::Nil),
         Expr::Identifier { name, depth } => env.get(name, *depth),
         Expr::This { depth } => env.get("this", *depth),
+        Expr::Super { depth, method } => {
+            let instance = env.get("this", *depth)?;
+            let parent_class = env.get("super", *depth)?;
+            find_bound_method(&parent_class, &instance, method, env).ok_or_else(|| {
+                LoxError::RuntimeError(anyhow::anyhow!(
+                    "Property '{method}' not found in superclass."
+                ))
+            })
+        }
         Expr::Group(inner) => evaluate_expression(inner, env),
         Expr::Unary { operator, right } => {
             let evaluated_right = evaluate_expression(right, env)?;
@@ -381,6 +390,9 @@ fn find_bound_method(
         if let Some(Stmt::Fun { name, params, body }) = methods.get(method_name) {
             let this_env = env.push_scope();
             this_env.set("this", instance.clone());
+            if let Some(parent_class) = parent {
+                this_env.set("super", *parent_class.clone());
+            }
             return Some(EvalValue::Function {
                 name: name.clone(),
                 params: params.clone(),

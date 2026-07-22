@@ -227,3 +227,70 @@ get_hello();
         EvalValue::String("Hello".to_string())
     );
 }
+
+#[test]
+fn class_super_method() {
+    assert_eq!(
+        eval(
+            r#"
+class MyClass {
+    my_method() {
+        return this.my_property;
+    }
+
+    other_method() {
+        return "Bye";
+    }
+}
+
+class MySubClass < MyClass {
+    other_method() {
+        return super.my_method();
+    }
+}
+
+var my_instance = MySubClass();
+my_instance.my_property = "Hello";
+var get_hello = my_instance.other_method;
+get_hello();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("Hello".to_string())
+    );
+}
+
+#[test]
+fn class_super_method_inheritance() {
+    assert_eq!(
+        eval(
+            r#"
+class A {
+    say() {
+        return "A";
+    }
+}
+
+class B < A {
+    test() {
+        return super.say();
+    }
+
+    say() {
+        return "B";
+    }
+}
+
+class C < B {
+    say() {
+        return "C";
+    }
+}
+
+C().test();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("A".to_string())
+    );
+}
