@@ -71,7 +71,7 @@ fn main() {
 
             let resolver = &mut resolve::Resolver::new();
             for stmt in &mut stmts {
-                resolve::resolve_statement(stmt, resolver, FunctionType::None).unwrap_or_else(
+                resolve::resolve_statement(stmt, resolver, FunctionType::new()).unwrap_or_else(
                     |e| {
                         error::handle_error(e);
                     },

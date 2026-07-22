@@ -14,7 +14,7 @@ fn eval(source: &str) -> Result<EvalValue, LoxError> {
 
     let resolver = &mut resolve::Resolver::new();
     for stmt in &mut stmts {
-        resolve::resolve_statement(stmt, resolver, FunctionType::None)?;
+        resolve::resolve_statement(stmt, resolver, FunctionType::new())?;
     }
 
     let env = &mut Environment::new();
