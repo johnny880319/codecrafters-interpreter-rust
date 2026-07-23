@@ -155,8 +155,9 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
             parent: parent_name,
         } => {
             let parent_class = if let Some(parent_name) = parent_name {
-                match env.get(parent_name, 0)? {
-                    EvalValue::Class { .. } => Some(env.get(parent_name, 0)?),
+                let parent_class = env.get(parent_name, 0)?;
+                match parent_class {
+                    EvalValue::Class { .. } => Some(parent_class),
                     _ => {
                         return Err(LoxError::RuntimeError(anyhow::anyhow!(
                             "Parent class '{}' is not a class.",
