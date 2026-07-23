@@ -17,7 +17,7 @@ pub enum EvalValue {
     Function {
         name: String,
         params: Vec<String>,
-        body: Vec<Stmt>,
+        body: Rc<Vec<Stmt>>,
         closure: Environment,
     },
     NativeFunction {
@@ -27,7 +27,7 @@ pub enum EvalValue {
     Class {
         parent: Option<Box<Self>>,
         name: String,
-        methods: HashMap<String, Stmt>,
+        methods: HashMap<String, ClassMethod>,
     },
     ClassInstance {
         name: String,
@@ -46,6 +46,13 @@ impl PartialEq for EvalValue {
             _ => false,
         }
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct ClassMethod {
+    name: String,
+    params: Vec<String>,
+    body: Rc<Vec<Stmt>>,
 }
 
 /// # Errors
@@ -143,7 +150,7 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
                 EvalValue::Function {
                     name: name.clone(),
                     params: params.clone(),
-                    body: body.clone(),
+                    body: Rc::new(body.clone()),
                     closure: env.clone(),
                 },
             );
@@ -177,10 +184,10 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
                     } => {
                         methods.insert(
                             method_name.clone(),
-                            Stmt::Fun {
+                            ClassMethod {
                                 name: method_name.clone(),
                                 params: params.clone(),
-                                body: body.clone(),
+                                body: Rc::new(body.clone()),
                             },
                         );
                     }
@@ -387,7 +394,7 @@ fn find_bound_method(
         parent, methods, ..
     } = class
     {
-        if let Some(Stmt::Fun { name, params, body }) = methods.get(method_name) {
+        if let Some(ClassMethod { name, params, body }) = methods.get(method_name) {
             let this_env = env.push_scope();
             this_env.set("this", instance.clone());
             if let Some(parent_class) = parent {
