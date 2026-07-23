@@ -38,7 +38,7 @@ pub enum Stmt {
     Class {
         name: String,
         methods: Vec<Self>,
-        parent: Option<String>,
+        parent: Option<Expr>,
     },
 }
 
@@ -85,9 +85,8 @@ fn parse_class_decl(tokens: &[Token], mut start: usize) -> Result<(Stmt, usize),
     let parent = if tokens[start].kind == TokenType::Less
         && tokens[start + 1].kind == TokenType::Identifier
     {
-        let parent_name = tokens[start + 1].lexeme.clone();
         start += 2; // Skip the '<' and the parent identifier
-        Some(parent_name)
+        Some(expression::parse_expression(&tokens[start - 1..start])?)
     } else {
         None
     };

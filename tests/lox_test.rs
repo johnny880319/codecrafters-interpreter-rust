@@ -108,27 +108,6 @@ isEven(3);
 }
 
 #[test]
-fn duplicate_function_names() {
-    assert!(matches!(
-        eval(
-            r"
-{
-    fun f() {
-        return 1;
-    }
-
-    fun f() {
-        return 2;
-    }
-}
-123;
-        "
-        ),
-        Err(LoxError::CompileError(_))
-    ));
-}
-
-#[test]
 fn class_property_assignment() {
     assert_eq!(
         eval(
@@ -309,4 +288,40 @@ init();
         .unwrap(),
         EvalValue::Number(5.0)
     );
+}
+
+// Expect Error
+#[test]
+fn duplicate_function_names() {
+    assert!(matches!(
+        eval(
+            r"
+{
+    fun f() {
+        return 1;
+    }
+
+    fun f() {
+        return 2;
+    }
+}
+123;
+        "
+        ),
+        Err(LoxError::CompileError(_))
+    ));
+}
+
+// Expect Error
+#[test]
+fn duplicate_class_names() {
+    assert!(matches!(
+        eval(
+            r"
+class A < A {}
+12345;
+        "
+        ),
+        Err(LoxError::CompileError(_))
+    ));
 }

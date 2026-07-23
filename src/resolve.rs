@@ -172,12 +172,17 @@ pub fn resolve_statement(
             parent,
         } => {
             let new_class_type = match parent {
-                Some(parent) => {
-                    if parent == name {
+                Some(parent)
+                    if let Expr::Identifier {
+                        name: parent_name, ..
+                    } = parent.clone() =>
+                {
+                    if *name == parent_name {
                         return Err(LoxError::CompileError(anyhow::anyhow!(
                             "A class cannot inherit from itself."
                         )));
                     }
+                    resolve_expression(parent, resolver, class_type)?;
                     ClassType::Subclass
                 }
                 _ => ClassType::Class,

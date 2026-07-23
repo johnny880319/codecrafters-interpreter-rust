@@ -152,16 +152,15 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
         Stmt::Class {
             name,
             methods: methods_stmts,
-            parent: parent_name,
+            parent,
         } => {
-            let parent_class = if let Some(parent_name) = parent_name {
-                let parent_class = env.get(parent_name, 0)?;
+            let parent_class = if let Some(parent) = parent {
+                let parent_class = evaluate_expression(parent, env)?;
                 match parent_class {
                     EvalValue::Class { .. } => Some(parent_class),
                     _ => {
                         return Err(LoxError::RuntimeError(anyhow::anyhow!(
-                            "Parent class '{}' is not a class.",
-                            parent_name
+                            "Superclass must be a class."
                         )));
                     }
                 }
