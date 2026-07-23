@@ -297,15 +297,16 @@ C().test();
 
 #[test]
 fn init_function() {
-    assert!(matches!(
+    assert_eq!(
         eval(
             r"
 fun init() {
     return 5;
 }
-print init();
+init();
         "
-        ),
-        Err(LoxError::CompileError(_))
-    ));
+        )
+        .unwrap(),
+        EvalValue::Number(5.0)
+    );
 }
