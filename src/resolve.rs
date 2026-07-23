@@ -175,9 +175,9 @@ pub fn resolve_statement(
                 Some(parent)
                     if let Expr::Identifier {
                         name: parent_name, ..
-                    } = parent.clone() =>
+                    } = &*parent =>
                 {
-                    if *name == parent_name {
+                    if name == parent_name {
                         return Err(LoxError::CompileError(anyhow::anyhow!(
                             "A class cannot inherit from itself."
                         )));
