@@ -2,7 +2,7 @@ use anyhow::Result;
 use codecrafters_interpreter::environment::Environment;
 use codecrafters_interpreter::error::LoxError;
 use codecrafters_interpreter::evaluate::{self, EvalValue, evaluate_expression};
-use codecrafters_interpreter::resolve::{self, FunctionType};
+use codecrafters_interpreter::resolve::{self, ClassType, FunctionType};
 use codecrafters_interpreter::scanning;
 use codecrafters_interpreter::statement::{self, Stmt};
 
@@ -14,7 +14,7 @@ fn eval(source: &str) -> Result<EvalValue, LoxError> {
 
     let resolver = &mut resolve::Resolver::new();
     for stmt in &mut stmts {
-        resolve::resolve_statement(stmt, resolver, FunctionType::new())?;
+        resolve::resolve_statement(stmt, resolver, FunctionType::None, ClassType::None)?;
     }
 
     let env = &mut Environment::new();
@@ -293,4 +293,19 @@ C().test();
         .unwrap(),
         EvalValue::String("A".to_string())
     );
+}
+
+#[test]
+fn init_function() {
+    assert!(matches!(
+        eval(
+            r"
+fun init() {
+    return 5;
+}
+print init();
+        "
+        ),
+        Err(LoxError::CompileError(_))
+    ));
 }

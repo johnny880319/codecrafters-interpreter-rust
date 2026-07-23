@@ -54,30 +54,18 @@ impl Default for Resolver {
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
-#[allow(clippy::struct_excessive_bools)]
-pub struct FunctionType {
-    in_function: bool,
-    in_class: bool,
-    in_subclass: bool,
-    is_init_method: bool,
+pub enum FunctionType {
+    None,
+    Function,
+    Method,
+    InitMethod,
 }
 
-impl FunctionType {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            in_function: false,
-            in_class: false,
-            in_subclass: false,
-            is_init_method: false,
-        }
-    }
-}
-
-impl Default for FunctionType {
-    fn default() -> Self {
-        Self::new()
-    }
+#[derive(PartialEq, Eq, Clone, Copy)]
+pub enum ClassType {
+    None,
+    Class,
+    Subclass,
 }
 
 /// # Errors
@@ -87,31 +75,36 @@ impl Default for FunctionType {
 pub fn resolve_statement(
     stmt: &mut Stmt,
     resolver: &mut Resolver,
-    mut function_type: FunctionType,
+    function_type: FunctionType,
+    class_type: ClassType,
 ) -> Result<(), LoxError> {
     match stmt {
         Stmt::Var { name, initializer } => {
             resolver.declare(name)?;
             if initializer != &Expr::Nil {
-                resolve_expression(initializer, resolver, function_type)?;
+                resolve_expression(initializer, resolver, class_type)?;
                 resolver.define(name);
             }
         }
         Stmt::Expr(expr) | Stmt::Print(expr) => {
-            resolve_expression(expr, resolver, function_type)?;
+            resolve_expression(expr, resolver, class_type)?;
         }
-        Stmt::Return(expr) => {
-            if function_type.in_function && (*expr == Expr::Nil || !function_type.is_init_method) {
-                resolve_expression(expr, resolver, function_type)?;
-            } else {
+        Stmt::Return(expr) => match function_type {
+            FunctionType::Function | FunctionType::Method => {
+                resolve_expression(expr, resolver, class_type)?;
+            }
+            FunctionType::InitMethod if *expr == Expr::Nil => {
+                resolve_expression(expr, resolver, class_type)?;
+            }
+            _ => {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
                     "Cannot return from top-level code."
                 )));
             }
-        }
+        },
         Stmt::Block(stmts) => resolver.with_scope(|resolver| {
             for stmt in stmts {
-                resolve_statement(stmt, resolver, function_type)?;
+                resolve_statement(stmt, resolver, function_type, class_type)?;
             }
             Ok(())
         })?,
@@ -120,18 +113,18 @@ pub fn resolve_statement(
             then_branch,
             else_branch,
         } => {
-            resolve_expression(condition, resolver, function_type)?;
-            resolve_statement(then_branch, resolver, function_type)?;
+            resolve_expression(condition, resolver, class_type)?;
+            resolve_statement(then_branch, resolver, function_type, class_type)?;
             if let Some(else_branch) = else_branch {
-                resolve_statement(else_branch, resolver, function_type)?;
+                resolve_statement(else_branch, resolver, function_type, class_type)?;
             }
         }
         Stmt::While {
             condition,
             loop_branch,
         } => {
-            resolve_expression(condition, resolver, function_type)?;
-            resolve_statement(loop_branch, resolver, function_type)?;
+            resolve_expression(condition, resolver, class_type)?;
+            resolve_statement(loop_branch, resolver, function_type, class_type)?;
         }
         Stmt::For {
             initializer,
@@ -140,18 +133,24 @@ pub fn resolve_statement(
             loop_branch,
         } => resolver.with_scope(|resolver| {
             if let Some(initializer) = initializer {
-                resolve_statement(initializer, resolver, function_type)?;
+                resolve_statement(initializer, resolver, function_type, class_type)?;
             }
             if let Some(condition) = condition {
-                resolve_expression(condition, resolver, function_type)?;
+                resolve_expression(condition, resolver, class_type)?;
             }
             if let Some(increment) = increment {
-                resolve_expression(increment, resolver, function_type)?;
+                resolve_expression(increment, resolver, class_type)?;
             }
-            resolve_statement(loop_branch, resolver, function_type)
+            resolve_statement(loop_branch, resolver, function_type, class_type)
         })?,
         Stmt::Fun { name, params, body } => {
-            function_type.in_function = true;
+            let new_function_type = match class_type {
+                ClassType::None => FunctionType::Function,
+                ClassType::Class | ClassType::Subclass if name == "init" => {
+                    FunctionType::InitMethod
+                }
+                ClassType::Class | ClassType::Subclass => FunctionType::Method,
+            };
             resolver.declare(name)?;
             resolver.define(name);
             resolver.with_scope(|resolver| {
@@ -162,7 +161,7 @@ pub fn resolve_statement(
                     resolver.define(param);
                 }
                 for stmt in body {
-                    resolve_statement(stmt, resolver, function_type)?;
+                    resolve_statement(stmt, resolver, new_function_type, class_type)?;
                 }
                 Ok(())
             })?;
@@ -172,24 +171,23 @@ pub fn resolve_statement(
             methods,
             parent,
         } => {
-            function_type.in_class = true;
-            if let Some(parent) = parent {
-                if parent == name {
-                    return Err(LoxError::CompileError(anyhow::anyhow!(
-                        "A class cannot inherit from itself."
-                    )));
+            let new_class_type = match parent {
+                Some(parent) => {
+                    if parent == name {
+                        return Err(LoxError::CompileError(anyhow::anyhow!(
+                            "A class cannot inherit from itself."
+                        )));
+                    }
+                    ClassType::Subclass
                 }
-                function_type.in_subclass = true;
-            }
+                _ => ClassType::Class,
+            };
             resolver.declare(name)?;
             resolver.define(name);
             resolver.with_scope(|resolver| {
                 resolver.define("this");
                 for method in methods {
-                    if let Stmt::Fun { name, .. } = method {
-                        function_type.is_init_method = name == "init";
-                    }
-                    resolve_statement(method, resolver, function_type)?;
+                    resolve_statement(method, resolver, function_type, new_class_type)?;
                 }
                 Ok(())
             })?;
@@ -201,7 +199,7 @@ pub fn resolve_statement(
 fn resolve_expression(
     expr: &mut Expr,
     resolver: &mut Resolver,
-    function_type: FunctionType,
+    class_type: ClassType,
 ) -> Result<(), LoxError> {
     match expr {
         Expr::Number(..)
@@ -209,40 +207,40 @@ fn resolve_expression(
         | Expr::Bool(..)
         | Expr::Nil
         | Expr::Property { .. } => {}
-        Expr::This { depth } => {
-            if function_type.in_class {
-                *depth = compute_depth(resolver, "this")?;
-            } else {
+        Expr::This { depth } => match class_type {
+            ClassType::Class | ClassType::Subclass => *depth = compute_depth(resolver, "this")?,
+            ClassType::None => {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
                     "Cannot use 'this' outside of a class."
                 )));
             }
-        }
-        Expr::Super { depth, .. } => {
-            if function_type.in_subclass {
-                *depth = compute_depth(resolver, "this")?;
-            } else {
+        },
+        Expr::Super { depth, .. } => match class_type {
+            ClassType::Subclass => *depth = compute_depth(resolver, "this")?,
+            _ => {
                 return Err(LoxError::CompileError(anyhow::anyhow!(
                     "Cannot use 'super' outside of a subclass."
                 )));
             }
-        }
+        },
         Expr::Identifier { name, depth } => *depth = compute_depth(resolver, name)?,
-        Expr::Group(inner) => resolve_expression(inner, resolver, function_type)?,
-        Expr::Unary { right, .. } => resolve_expression(right, resolver, function_type)?,
+        Expr::Group(inner) => resolve_expression(inner, resolver, class_type)?,
+        Expr::Unary { right, .. } => {
+            resolve_expression(right, resolver, class_type)?;
+        }
         Expr::Binary { left, right, .. } => {
-            resolve_expression(left, resolver, function_type)?;
-            resolve_expression(right, resolver, function_type)?;
+            resolve_expression(left, resolver, class_type)?;
+            resolve_expression(right, resolver, class_type)?;
         }
         Expr::Assign { target, value } => {
-            resolve_expression(target, resolver, function_type)?;
-            resolve_expression(value, resolver, function_type)?;
+            resolve_expression(target, resolver, class_type)?;
+            resolve_expression(value, resolver, class_type)?;
         }
         Expr::FunctionCall { callee, arguments } => {
             for arg in arguments {
-                resolve_expression(arg, resolver, function_type)?;
+                resolve_expression(arg, resolver, class_type)?;
             }
-            resolve_expression(callee, resolver, function_type)?;
+            resolve_expression(callee, resolver, class_type)?;
         }
     }
     Ok(())
