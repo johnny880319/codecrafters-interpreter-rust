@@ -70,6 +70,9 @@ pub fn print_parse_results(expr: Expr) {
         Expr::This { .. } => {
             print!("this");
         }
+        Expr::Super { .. } => {
+            print!("super");
+        }
     }
 }
 

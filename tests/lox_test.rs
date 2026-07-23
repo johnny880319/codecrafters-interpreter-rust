@@ -2,7 +2,7 @@ use anyhow::Result;
 use codecrafters_interpreter::environment::Environment;
 use codecrafters_interpreter::error::LoxError;
 use codecrafters_interpreter::evaluate::{self, EvalValue, evaluate_expression};
-use codecrafters_interpreter::resolve::{self, FunctionType};
+use codecrafters_interpreter::resolve::{self, ClassType, FunctionType};
 use codecrafters_interpreter::scanning;
 use codecrafters_interpreter::statement::{self, Stmt};
 
@@ -14,7 +14,7 @@ fn eval(source: &str) -> Result<EvalValue, LoxError> {
 
     let resolver = &mut resolve::Resolver::new();
     for stmt in &mut stmts {
-        resolve::resolve_statement(stmt, resolver, FunctionType::None)?;
+        resolve::resolve_statement(stmt, resolver, FunctionType::None, ClassType::None)?;
     }
 
     let env = &mut Environment::new();
@@ -108,27 +108,6 @@ isEven(3);
 }
 
 #[test]
-fn duplicate_function_names() {
-    assert!(matches!(
-        eval(
-            r"
-{
-    fun f() {
-        return 1;
-    }
-
-    fun f() {
-        return 2;
-    }
-}
-123;
-        "
-        ),
-        Err(LoxError::CompileError(_))
-    ));
-}
-
-#[test]
 fn class_property_assignment() {
     assert_eq!(
         eval(
@@ -184,4 +163,165 @@ Bar().x;
         .unwrap(),
         EvalValue::String("foo".to_string())
     );
+}
+
+#[test]
+fn class_inheritance() {
+    assert_eq!(
+        eval(
+            r#"
+class A {
+    foo() {
+        return "y";
+    }
+}
+class B < A {}
+
+B().foo();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("y".to_string())
+    );
+}
+
+#[test]
+fn class_method_closure() {
+    assert_eq!(
+        eval(
+            r#"
+class MyClass {
+    my_method() {
+        return this.my_property;
+    }
+}
+
+var my_instance = MyClass();
+my_instance.my_property = "Hello";
+var get_hello = my_instance.my_method;
+get_hello();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("Hello".to_string())
+    );
+}
+
+#[test]
+fn class_super_method() {
+    assert_eq!(
+        eval(
+            r#"
+class MyClass {
+    my_method() {
+        return this.my_property;
+    }
+
+    other_method() {
+        return "Bye";
+    }
+}
+
+class MySubClass < MyClass {
+    other_method() {
+        return super.my_method();
+    }
+}
+
+var my_instance = MySubClass();
+my_instance.my_property = "Hello";
+var get_hello = my_instance.other_method;
+get_hello();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("Hello".to_string())
+    );
+}
+
+#[test]
+fn class_super_method_inheritance() {
+    assert_eq!(
+        eval(
+            r#"
+class A {
+    say() {
+        return "A";
+    }
+}
+
+class B < A {
+    test() {
+        return super.say();
+    }
+
+    say() {
+        return "B";
+    }
+}
+
+class C < B {
+    say() {
+        return "C";
+    }
+}
+
+C().test();
+          "#
+        )
+        .unwrap(),
+        EvalValue::String("A".to_string())
+    );
+}
+
+#[test]
+fn init_function() {
+    assert_eq!(
+        eval(
+            r"
+fun init() {
+    return 5;
+}
+init();
+        "
+        )
+        .unwrap(),
+        EvalValue::Number(5.0)
+    );
+}
+
+// Expect Error
+#[test]
+fn duplicate_function_names() {
+    assert!(matches!(
+        eval(
+            r"
+{
+    fun f() {
+        return 1;
+    }
+
+    fun f() {
+        return 2;
+    }
+}
+123;
+        "
+        ),
+        Err(LoxError::CompileError(_))
+    ));
+}
+
+// Expect Error
+#[test]
+fn duplicate_class_names() {
+    assert!(matches!(
+        eval(
+            r"
+class A < A {}
+12345;
+        "
+        ),
+        Err(LoxError::CompileError(_))
+    ));
 }

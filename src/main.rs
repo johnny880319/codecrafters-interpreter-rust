@@ -6,7 +6,7 @@ use std::env;
 use std::fs;
 
 use environment::Environment;
-use resolve::FunctionType;
+use resolve::{ClassType, FunctionType};
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -71,11 +71,10 @@ fn main() {
 
             let resolver = &mut resolve::Resolver::new();
             for stmt in &mut stmts {
-                resolve::resolve_statement(stmt, resolver, FunctionType::None).unwrap_or_else(
-                    |e| {
+                resolve::resolve_statement(stmt, resolver, FunctionType::None, ClassType::None)
+                    .unwrap_or_else(|e| {
                         error::handle_error(e);
-                    },
-                );
+                    });
             }
 
             let env = &mut Environment::new();

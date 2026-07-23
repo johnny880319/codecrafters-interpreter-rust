@@ -4,7 +4,7 @@
 |---|---|---|
 | **program** | &rarr; | **declaration*** **EOF** |
 | **declaration** | &rarr; | **classDecl** \| **funDecl** \| **varDecl** \| **statement** |
-| **classDecl** | &rarr; | `"class"` **IDENTIFIER** `"{"` **function*** `"}"` |
+| **classDecl** | &rarr; | `"class"` **IDENTIFIER** ( `"<"` **IDENTIFIER** )? `"{"` **function*** `"}"` |
 | **funDecl** | &rarr; | `"fun"` **function** |
 | **function** | &rarr; | **IDENTIFIER** `"("` **parameters**? `")"` **block** |
 | **parameters** | &rarr; | **IDENTIFIER** ( `","` **IDENTIFIER** )* |
@@ -36,5 +36,5 @@
 | **factor** | &rarr; | **unary** ( ( `"/"` \| `"*"` ) **unary** )* |
 | **unary** | &rarr; | ( `"!"` \| `"-"` ) **unary** \| **call** |
 | **call** | &rarr; | **primary** ( `"("` **arguments**? `")"` \| `"."` **IDENTIFIER** )* |
-| **primary**  | &rarr; | **NUMBER** \| **STRING** \| `"true"` \| `"false"` \| `"nil"` \| `"("` **expression** `")"` \| **IDENTIFIER** |
+| **primary**  | &rarr; | **NUMBER** \| **STRING** \| `"true"` \| `"false"` \| `"nil"` \| `"this"` \| `"("` **expression** `")"` \| **IDENTIFIER** \| `"super"` `"."` **IDENTIFIER** |
 | **arguments** | &rarr; | **expression** ( `","` **expression** )* |

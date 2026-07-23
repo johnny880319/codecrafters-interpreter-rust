@@ -25,11 +25,13 @@ pub enum EvalValue {
         func: fn(&[Self]) -> Result<Self, LoxError>,
     },
     Class {
+        parent: Option<Box<Self>>,
         name: String,
-        methods: Vec<Stmt>,
+        methods: HashMap<String, Stmt>,
     },
     ClassInstance {
         name: String,
+        class: Box<Self>,
         properties: Rc<RefCell<HashMap<String, Self>>>,
     },
 }
@@ -147,12 +149,55 @@ pub fn evaluate_statement(stmt: &Stmt, env: &Environment) -> Result<Option<EvalV
             );
             Ok(None)
         }
-        Stmt::Class { name, methods } => {
+        Stmt::Class {
+            name,
+            methods: methods_stmts,
+            parent,
+        } => {
+            let parent_class = if let Some(parent) = parent {
+                let parent_class = evaluate_expression(parent, env)?;
+                match parent_class {
+                    EvalValue::Class { .. } => Some(parent_class),
+                    _ => {
+                        return Err(LoxError::RuntimeError(anyhow::anyhow!(
+                            "Superclass must be a class."
+                        )));
+                    }
+                }
+            } else {
+                None
+            };
+            let mut methods = HashMap::new();
+            for method_stmts in methods_stmts {
+                match method_stmts {
+                    Stmt::Fun {
+                        name: method_name,
+                        params,
+                        body,
+                    } => {
+                        methods.insert(
+                            method_name.clone(),
+                            Stmt::Fun {
+                                name: method_name.clone(),
+                                params: params.clone(),
+                                body: body.clone(),
+                            },
+                        );
+                    }
+                    _ => {
+                        return Err(LoxError::RuntimeError(anyhow::anyhow!(
+                            "Class methods must be functions."
+                        )));
+                    }
+                }
+            }
+
             env.set(
                 name,
                 EvalValue::Class {
+                    parent: parent_class.map(Box::new),
                     name: name.clone(),
-                    methods: methods.clone(),
+                    methods,
                 },
             );
             Ok(None)
@@ -172,6 +217,15 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
         Expr::Nil => Ok(EvalValue::Nil),
         Expr::Identifier { name, depth } => env.get(name, *depth),
         Expr::This { depth } => env.get("this", *depth),
+        Expr::Super { depth, method } => {
+            let instance = env.get("this", *depth)?;
+            let parent_class = env.get("super", *depth)?;
+            find_bound_method(&parent_class, &instance, method, env).ok_or_else(|| {
+                LoxError::RuntimeError(anyhow::anyhow!(
+                    "Property '{method}' not found in superclass."
+                ))
+            })
+        }
         Expr::Group(inner) => evaluate_expression(inner, env),
         Expr::Unary { operator, right } => {
             let evaluated_right = evaluate_expression(right, env)?;
@@ -248,63 +302,51 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
                 "Invalid assignment target"
             ))),
         },
-        Expr::FunctionCall { callee, arguments } => {
-            let function = evaluate_expression(callee, env)?;
-            match function {
+        Expr::FunctionCall {
+            callee: callee_expr,
+            arguments,
+        } => {
+            let callee = evaluate_expression(callee_expr, env)?;
+            match &callee {
                 EvalValue::Function {
                     name,
                     params,
                     body,
                     closure,
-                } => call_function(&name, &params, arguments, &body, &closure, env),
+                } => call_function(name, params, arguments, body, closure, env),
                 EvalValue::NativeFunction { func, .. } => func(
                     &arguments
                         .iter()
                         .map(|arg| evaluate_expression(arg, env))
                         .collect::<Result<Vec<_>, _>>()?,
                 ),
-                EvalValue::Class { name, methods } => {
+                EvalValue::Class { name, .. } => {
+                    let this_env = env.push_scope();
                     let properties = Rc::new(RefCell::new(HashMap::new()));
-                    let new_env = env.push_scope();
-                    new_env.set(
+                    this_env.set(
                         "this",
                         EvalValue::ClassInstance {
                             name: name.clone(),
+                            class: Box::new(callee.clone()),
                             properties: properties.clone(),
                         },
                     );
-                    for method in methods {
-                        if let Stmt::Fun {
-                            name: method_name,
-                            params,
-                            body,
-                        } = method
-                        {
-                            let method_value = EvalValue::Function {
-                                name: method_name.clone(),
-                                params: params.clone(),
-                                body: body.clone(),
-                                closure: new_env.clone(),
-                            };
-                            properties
-                                .borrow_mut()
-                                .insert(method_name.clone(), method_value);
-                        }
-                    }
+
                     let class_instance = EvalValue::ClassInstance {
-                        name,
-                        properties: properties.clone(),
+                        name: name.clone(),
+                        class: Box::new(callee.clone()),
+                        properties,
                     };
 
-                    let init_method = properties.borrow().get("init").cloned();
                     if let Some(EvalValue::Function {
                         name,
                         params,
                         body,
                         closure,
-                    }) = init_method
+                    }) = find_bound_method(&callee, &class_instance, "init", env)
                     {
-                        call_function(&name, &params, arguments, &body, &closure, env)?;
+                        let _ =
+                            call_function(name.as_str(), &params, arguments, &body, &closure, env);
                     }
                     Ok(class_instance)
                 }
@@ -315,17 +357,16 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
         }
         Expr::Property { object, property } => {
             let object_value = evaluate_expression(object, env)?;
-            match object_value {
-                EvalValue::ClassInstance { properties, .. } => {
-                    properties.borrow().get(property).map_or_else(
-                        || {
-                            Err(LoxError::RuntimeError(anyhow::anyhow!(
-                                "Property '{}' not found on object",
-                                property
-                            )))
-                        },
-                        |value| Ok(value.clone()),
-                    )
+            match &object_value {
+                EvalValue::ClassInstance {
+                    class, properties, ..
+                } => {
+                    if let Some(value) = properties.borrow().get(property) {
+                        return Ok(value.clone());
+                    }
+                    find_bound_method(class, &object_value, property, env).ok_or_else(|| {
+                        LoxError::RuntimeError(anyhow::anyhow!("Property '{property}' not found"))
+                    })
                 }
                 _ => Err(LoxError::RuntimeError(anyhow::anyhow!(
                     "Attempted to access property '{}' on a non-object value",
@@ -334,6 +375,36 @@ pub fn evaluate_expression(expr: &Expr, env: &Environment) -> Result<EvalValue, 
             }
         }
     }
+}
+
+fn find_bound_method(
+    class: &EvalValue,
+    instance: &EvalValue,
+    method_name: &str,
+    env: &Environment,
+) -> Option<EvalValue> {
+    if let EvalValue::Class {
+        parent, methods, ..
+    } = class
+    {
+        if let Some(Stmt::Fun { name, params, body }) = methods.get(method_name) {
+            let this_env = env.push_scope();
+            this_env.set("this", instance.clone());
+            if let Some(parent_class) = parent {
+                this_env.set("super", *parent_class.clone());
+            }
+            return Some(EvalValue::Function {
+                name: name.clone(),
+                params: params.clone(),
+                body: body.clone(),
+                closure: this_env,
+            });
+        }
+        if let Some(parent) = parent {
+            return find_bound_method(parent, instance, method_name, env);
+        }
+    }
+    None
 }
 
 fn call_function(
